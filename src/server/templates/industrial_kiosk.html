@@ -1,0 +1,2741 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <!-- Viewport locked for 8-10 inch industrial touchscreens (1024x600, 1280x800, 1920x1200) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Kiosk Tủ Đồ Công Nghiệp - Phân Quyền Admin & Nhân Viên</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        kiosk: {
+                            bg: '#0B1120',
+                            card: '#131D31',
+                            cardHover: '#1A2642',
+                            panel: '#1E293B',
+                            border: '#334155',
+                            borderActive: '#06B6D4',
+                            cyan: '#06B6D4',
+                            emerald: '#10B981',
+                            amber: '#F59E0B',
+                            rose: '#F43F5E',
+                            purple: '#A855F7',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Touch Screen Ergonomics & Anti-Selection */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            overflow: hidden;
+            background-color: #0B1120;
+        }
+        /* Custom scrollbar for touch lists */
+        .touch-scroll::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        .touch-scroll::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        .touch-scroll::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+
+        /* Large touch action feedback */
+        .btn-touch {
+            transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-touch:active {
+            transform: scale(0.97);
+            filter: brightness(1.2);
+        }
+
+        /* Scanning Laser Line Animation */
+        @keyframes scanline {
+            0% { top: 4%; opacity: 0.8; }
+            50% { top: 92%; opacity: 1; }
+            100% { top: 4%; opacity: 0.8; }
+        }
+        .scanner-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #06b6d4, #10b981, #06b6d4, transparent);
+            box-shadow: 0 0 12px #06b6d4;
+            animation: scanline 2.2s infinite ease-in-out;
+            pointer-events: none;
+        }
+
+        /* Target Reticle Pulsing */
+        @keyframes pulse-box {
+            0% { transform: scale(0.98); opacity: 0.7; }
+            50% { transform: scale(1.02); opacity: 1; }
+            100% { transform: scale(0.98); opacity: 0.7; }
+        }
+        .scanner-reticle {
+            animation: pulse-box 2s infinite ease-in-out;
+        }
+
+        /* Relay Door Open Glowing Pulse */
+        @keyframes door-glow {
+            0% { box-shadow: 0 0 15px rgba(16, 185, 129, 0.4); }
+            50% { box-shadow: 0 0 35px rgba(16, 185, 129, 0.9); }
+            100% { box-shadow: 0 0 15px rgba(16, 185, 129, 0.4); }
+        }
+        .door-open-pulse {
+            animation: door-glow 1.5s infinite ease-in-out;
+        }
+
+        /* Hazard emergency pulse */
+        @keyframes hazard-pulse {
+            0% { box-shadow: 0 0 10px rgba(239, 68, 68, 0.4); }
+            50% { box-shadow: 0 0 25px rgba(239, 68, 68, 0.85); }
+            100% { box-shadow: 0 0 10px rgba(239, 68, 68, 0.4); }
+        }
+        .hazard-glow {
+            animation: hazard-pulse 1.8s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="text-slate-100 h-screen w-screen flex flex-col font-sans select-none overflow-hidden">
+
+    <!-- ================================================================= -->
+    <!-- TOP INDUSTRIAL HEADER (Compact, High-Contrast Bar)               -->
+    <!-- ================================================================= -->
+    <header class="h-14 bg-kiosk-panel border-b border-kiosk-border px-4 flex items-center justify-between z-20 shrink-0 shadow-lg">
+        <div class="flex items-center space-x-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-blue-600 flex items-center justify-center text-white shadow-md shadow-cyan-500/20">
+                <i class="fa-solid fa-boxes-stacked text-lg"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="font-black text-sm tracking-wider uppercase text-white">SMART LOCKER HUB</span>
+                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-700">HUB-A01</span>
+                    <span id="role-top-badge" class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                        CHẾ ĐỘ CHỜ (IDLE)
+                    </span>
+                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-700 hidden sm:flex items-center gap-1">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> RELAY READY
+                    </span>
+                </div>
+                <div class="text-[11px] text-slate-400">Trạm Tự Phục Vụ Công Nghiệp - Phân Quyền [ADMIN] vs [NHÂN VIÊN]</div>
+            </div>
+        </div>
+
+        <div class="flex items-center space-x-3">
+            <!-- Audio Voice toggle -->
+            <button onclick="toggleAudioAssistant()" id="btn-audio-toggle" class="btn-touch h-10 px-3 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 text-slate-300">
+                <i id="audio-icon" class="fa-solid fa-volume-high text-cyan-400"></i>
+                <span id="audio-text" class="hidden sm:inline">Giọng Nói: BẬT</span>
+            </button>
+
+            <!-- Digital Clock -->
+            <div class="bg-slate-900 border border-slate-700/80 px-3 py-1 rounded-xl text-center font-mono">
+                <div id="live-time" class="text-sm font-bold text-cyan-300 leading-tight">00:00:00</div>
+                <div id="live-date" class="text-[10px] text-slate-400 leading-tight">27/09/2026</div>
+            </div>
+
+            <!-- Back to Portal button -->
+            <a href="/" class="btn-touch h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs flex items-center gap-1.5">
+                <i class="fa-solid fa-desktop text-slate-400"></i>
+                <span class="hidden sm:inline">Cổng Web</span>
+            </a>
+        </div>
+    </header>
+
+
+    <!-- ================================================================= -->
+    <!-- MAIN WORKSPACE: LANDSCAPE 2-COLUMN ERGONOMIC LAYOUT              -->
+    <!-- Left: 360px FaceID Camera & Numpad Call | Right: Dynamic Stage   -->
+    <!-- ================================================================= -->
+    <main class="flex-1 flex overflow-hidden p-3 gap-3">
+
+        <!-- ============================================================= -->
+        <!-- LEFT COLUMN: CAMERA SCANNER & FAST INPUT (360px fixed)        -->
+        <!-- ============================================================= -->
+        <section class="w-80 sm:w-96 flex flex-col gap-3 shrink-0">
+
+            <!-- Camera Viewport Card -->
+            <div class="bg-kiosk-card border-2 border-kiosk-border rounded-2xl p-2.5 flex flex-col flex-1 relative overflow-hidden shadow-xl">
+                <!-- Video Stream Container with Laser Overlay -->
+                <div class="relative w-full aspect-[4/3] bg-black rounded-xl overflow-hidden border border-slate-700/80 shadow-inner flex items-center justify-center">
+                    <img id="kiosk-cam-img" src="/video_feed" alt="Camera Stream" class="w-full h-full object-cover">
+                    
+                    <!-- Futuristic Laser Scan Overlay -->
+                    <div id="scanner-laser" class="scanner-line"></div>
+                    
+                    <!-- Target Corner Brackets -->
+                    <div class="absolute inset-4 pointer-events-none border-2 border-dashed border-cyan-500/40 rounded-lg scanner-reticle"></div>
+                    <div class="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-cyan-400 pointer-events-none"></div>
+                    <div class="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-cyan-400 pointer-events-none"></div>
+                    <div class="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-cyan-400 pointer-events-none"></div>
+                    <div class="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-cyan-400 pointer-events-none"></div>
+
+                    <!-- Live FPS / Status Overlay Tag -->
+                    <div class="absolute top-2 left-2 bg-slate-900/85 backdrop-blur px-2 py-0.5 rounded text-[10px] font-mono text-cyan-400 border border-cyan-900/50">
+                        <i class="fa-solid fa-video mr-1"></i> YuNet & SFace AI
+                    </div>
+                </div>
+
+                <!-- Recognition Status Card -->
+                <div id="cam-user-card" class="mt-2.5 p-3 rounded-xl bg-slate-900/90 border border-slate-700/90 flex items-center gap-3">
+                    <div id="user-avatar-wrap" class="w-14 h-14 rounded-xl bg-slate-800 border-2 border-slate-600 overflow-hidden flex items-center justify-center shrink-0">
+                        <i id="user-avatar-icon" class="fa-solid fa-user-shield text-2xl text-slate-500"></i>
+                        <img id="user-avatar-img" class="w-full h-full object-cover hidden" alt="Avatar">
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div id="user-status-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-cyan-950 text-cyan-400 border border-cyan-800">
+                            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+                            <span>ĐANG QUÉT GƯƠNG MẶT...</span>
+                        </div>
+                        <div id="user-name" class="text-base font-extrabold text-white truncate mt-1">Đứng trước camera</div>
+                        <div id="user-detail" class="text-xs text-slate-400 truncate font-mono">Nhìn thẳng vào màn hình để tự động mở khóa</div>
+                    </div>
+                </div>
+
+                <!-- PRIMARY BUTTON: CHỤP ĐỂ NHẬN DIỆN KHUÔN MẶT -->
+                <button id="btn-kiosk-snap-recognize" onclick="triggerKioskCaptureRecognize()" class="btn-touch h-16 mt-2.5 w-full rounded-2xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 border-2 border-cyan-300 text-white font-black text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-cyan-900/50 transition active:scale-95">
+                    <i id="btn-kiosk-snap-icon" class="fa-solid fa-camera text-xl animate-pulse"></i>
+                    <span id="btn-kiosk-snap-text">CHỤP ĐỂ NHẬN DIỆN KHUÔN MẶT</span>
+                </button>
+
+                <!-- Giant Touch Alternate Buttons (PIN Keypad & Quick Enroll) -->
+                <div class="grid grid-cols-2 gap-2 mt-2">
+                    <button onclick="openNumpadModal()" class="btn-touch h-14 rounded-xl bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 border border-blue-400/40 text-white font-bold text-xs flex flex-col items-center justify-center shadow-lg shadow-blue-900/30">
+                        <i class="fa-solid fa-calculator text-base mb-0.5"></i>
+                        <span>BÀN PHÍM PIN</span>
+                    </button>
+                    <button onclick="openQuickEnrollModal()" class="btn-touch h-14 rounded-xl bg-gradient-to-r from-purple-700 to-pink-700 hover:from-purple-600 hover:to-pink-600 border border-purple-400/40 text-white font-bold text-xs flex flex-col items-center justify-center shadow-lg shadow-purple-900/30">
+                        <i class="fa-solid fa-user-plus text-base mb-0.5"></i>
+                        <span>ĐĂNG KÝ NHANH</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mini Locker Hardware State Card -->
+            <div class="bg-kiosk-card border border-kiosk-border rounded-xl p-3 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-hard-drive text-cyan-400 text-lg"></i>
+                    <div>
+                        <div class="text-xs font-bold text-slate-200">Rơ-le Tủ HUB-A01</div>
+                        <div id="hardware-summary" class="text-[11px] text-slate-400 font-mono">4 Ngăn | Đang hoạt động</div>
+                    </div>
+                </div>
+                <div id="slots-quick-pills" class="flex gap-1.5">
+                    <span class="w-6 h-6 rounded bg-emerald-600/30 border border-emerald-500 text-[10px] font-mono font-bold text-emerald-400 flex items-center justify-center">1</span>
+                    <span class="w-6 h-6 rounded bg-emerald-600/30 border border-emerald-500 text-[10px] font-mono font-bold text-emerald-400 flex items-center justify-center">2</span>
+                    <span class="w-6 h-6 rounded bg-emerald-600/30 border border-emerald-500 text-[10px] font-mono font-bold text-emerald-400 flex items-center justify-center">3</span>
+                    <span class="w-6 h-6 rounded bg-emerald-600/30 border border-emerald-500 text-[10px] font-mono font-bold text-emerald-400 flex items-center justify-center">4</span>
+                </div>
+            </div>
+
+        </section>
+
+
+        <!-- ============================================================= -->
+        <!-- RIGHT COLUMN: DYNAMIC OPERATIONAL STAGE                       -->
+        <!-- Strict Role-Based Display:                                    -->
+        <!-- - GUEST: IDLE VIEW                                            -->
+        <!-- - NHÂN VIÊN: USER HUB (CHỈ MƯỢN VÀ TRẢ ĐỒ)                   -->
+        <!-- - ADMIN: ADMIN HUB (MỞ TOÀN BỘ CHỨC NĂNG QUẢN TRỊ)            -->
+        <!-- ============================================================= -->
+        <section class="flex-1 flex flex-col bg-kiosk-card border-2 border-kiosk-border rounded-2xl p-4 overflow-hidden relative shadow-2xl">
+
+            <!-- --------------------------------------------------------- -->
+            <!-- VIEW 1: IDLE VIEW (Khi chưa có người đăng nhập)           -->
+            <!-- --------------------------------------------------------- -->
+            <div id="view-idle" class="flex-1 flex flex-col justify-between">
+                <!-- Welcome Title -->
+                <div class="border-b border-slate-700/80 pb-3 flex items-center justify-between">
+                    <div>
+                        <h2 class="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
+                            <span>TRẠM TỦ ĐỒ CÔNG NGHIỆP TỰ ĐỘNG</span>
+                            <span class="text-xs px-2 py-0.5 rounded font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-700">KIOSK 8-10"</span>
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Hệ thống mở cửa tủ thông minh bằng FaceID AI & Rơ-le điều khiển</p>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-xs text-slate-400">Trạng thái tủ:</span>
+                        <div class="text-sm font-bold text-emerald-400 font-mono"><span id="idle-avail-count">0</span> THIẾT BỊ SẴN SÀNG</div>
+                    </div>
+                </div>
+
+                <!-- 3 Steps Visual Flow -->
+                <div class="grid grid-cols-3 gap-3 my-auto py-2">
+                    <div class="bg-slate-900/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col items-center text-center">
+                        <div class="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center text-2xl mb-2">
+                            <i class="fa-solid fa-camera"></i>
+                        </div>
+                        <div class="text-[11px] font-mono font-bold text-cyan-400 uppercase">Bước 1</div>
+                        <div class="text-sm font-black text-white mt-0.5">Quét FaceID</div>
+                        <p class="text-xs text-slate-400 mt-1">Đứng trước camera để hệ thống tự nhận diện trong 1 giây</p>
+                    </div>
+
+                    <div class="bg-slate-900/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col items-center text-center">
+                        <div class="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-2xl mb-2">
+                            <i class="fa-solid fa-hand-pointer"></i>
+                        </div>
+                        <div class="text-[11px] font-mono font-bold text-emerald-400 uppercase">Bước 2</div>
+                        <div class="text-sm font-black text-white mt-0.5">Chạm Chọn Đồ</div>
+                        <p class="text-xs text-slate-400 mt-1">Nhân viên mượn/trả đồ, Quản lý mở bảng điều khiển tủ</p>
+                    </div>
+
+                    <div class="bg-slate-900/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col items-center text-center">
+                        <div class="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center text-2xl mb-2">
+                            <i class="fa-solid fa-door-open"></i>
+                        </div>
+                        <div class="text-[11px] font-mono font-bold text-amber-400 uppercase">Bước 3</div>
+                        <div class="text-sm font-black text-white mt-0.5">Cửa Tủ Tự Mở</div>
+                        <p class="text-xs text-slate-400 mt-1">Rơ-le kích hoạt cửa bật mở để bạn lấy đồ an toàn</p>
+                    </div>
+                </div>
+
+                <!-- Call to Action Banner -->
+                <div class="bg-gradient-to-r from-cyan-950/60 via-slate-900 to-blue-950/60 border-2 border-cyan-500/40 rounded-2xl p-4 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-xl shrink-0">
+                            <i class="fa-solid fa-fingerprint"></i>
+                        </div>
+                        <div>
+                            <div class="text-sm font-black text-white">CHƯA CÓ DỮ LIỆU KHUÔN MẶT HOẶC ĐEO KHẨU TRANG?</div>
+                            <div class="text-xs text-slate-300">Nhấn vào bàn phím PIN bên trái hoặc dùng nút bên dưới để đăng nhập ngay:</div>
+                        </div>
+                    </div>
+                    <button onclick="openNumpadModal()" class="btn-touch px-5 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-sm flex items-center gap-2 shadow-lg shadow-cyan-600/30 shrink-0">
+                        <i class="fa-solid fa-keyboard"></i>
+                        <span>NHẬP MÃ PIN / THẺ</span>
+                    </button>
+                </div>
+            </div>
+
+
+            <!-- --------------------------------------------------------- -->
+            <!-- VIEW 2: DÀNH CHO NHÂN VIÊN (CHỈ CÓ MƯỢN VÀ TRẢ ĐỒ)       -->
+            <!-- --------------------------------------------------------- -->
+            <div id="view-user-hub" class="flex-1 flex flex-col justify-between hidden">
+                <!-- User Welcome & Timeout Bar -->
+                <div class="bg-slate-900/90 border border-cyan-500/50 rounded-2xl p-3 px-4 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-xl border border-cyan-500/40">
+                            <i class="fa-solid fa-id-badge"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-base font-black text-white" id="hub-user-name">NGUYỄN VĂN NGHI</span>
+                                <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-700" id="hub-user-code">NV-202601</span>
+                                <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800" id="hub-role-badge">
+                                    <i class="fa-solid fa-user-check mr-1"></i> VAI TRÒ: NHÂN VIÊN
+                                </span>
+                            </div>
+                            <div class="text-xs text-slate-400">Phiên làm việc nhân viên: Chỉ được phép thực hiện thao tác Mượn hoặc Trả đồ.</div>
+                        </div>
+                    </div>
+
+                    <!-- Auto logout timer & Return to Admin button (if admin) -->
+                    <div class="flex items-center gap-3">
+                        <button id="btn-back-to-admin-hub" onclick="showAdminHub()" class="btn-touch h-10 px-3.5 rounded-xl bg-purple-900/60 hover:bg-purple-800 border border-purple-500 text-purple-200 font-bold text-xs flex items-center gap-1.5 hidden">
+                            <i class="fa-solid fa-shield-halved"></i>
+                            <span>Bảng Quản Trị</span>
+                        </button>
+                        <div class="text-right">
+                            <div class="text-[10px] text-slate-400 uppercase font-mono">Tự đăng xuất sau:</div>
+                            <div class="text-lg font-black text-amber-400 font-mono"><span id="session-countdown">45</span>s</div>
+                        </div>
+                        <button onclick="logoutKiosk()" class="btn-touch h-10 px-3.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 font-bold text-xs flex items-center gap-1.5">
+                            <i class="fa-solid fa-right-from-bracket"></i>
+                            <span>Đăng Xuất</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2 GIANT OPERATIONS ONLY: BORROW vs RETURN (Strictly restricted for Employee) -->
+                <div class="grid grid-cols-2 gap-4 my-auto py-2">
+                    
+                    <!-- HUGE CARD A: MƯỢN THIẾT BỊ (LẤY ĐỒ) -->
+                    <button onclick="showBorrowView()" class="btn-touch h-52 rounded-2xl bg-gradient-to-br from-emerald-950/70 via-slate-900 to-cyan-950/70 hover:from-emerald-900/80 hover:to-cyan-900/80 border-2 border-emerald-500/60 hover:border-emerald-400 p-5 flex flex-col justify-between text-left shadow-xl group">
+                        <div class="flex items-start justify-between w-full">
+                            <div class="w-16 h-16 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-3xl group-hover:scale-105 transition shadow-lg">
+                                <i class="fa-solid fa-arrow-up-from-bracket"></i>
+                            </div>
+                            <span class="px-3 py-1 rounded-full text-xs font-mono font-bold bg-emerald-900 text-emerald-300 border border-emerald-700">
+                                <span id="hub-avail-count">0</span> ĐỒ CÓ THỂ MƯỢN
+                            </span>
+                        </div>
+                        <div>
+                            <span class="text-[11px] font-mono font-bold text-emerald-400 uppercase tracking-wider block">THAO TÁC 1</span>
+                            <div class="text-2xl font-black text-white group-hover:text-emerald-300 transition">MƯỢN THIẾT BỊ (LẤY ĐỒ)</div>
+                            <div class="text-xs text-slate-300 mt-1">Chạm để xem các ngăn tủ đang chứa thiết bị và mở khóa tự động</div>
+                        </div>
+                    </button>
+
+                    <!-- HUGE CARD B: TRẢ THIẾT BỊ (CẤT ĐỒ) -->
+                    <button onclick="showReturnView()" class="btn-touch h-52 rounded-2xl bg-gradient-to-br from-blue-950/70 via-slate-900 to-indigo-950/70 hover:from-blue-900/80 hover:to-indigo-900/80 border-2 border-blue-500/60 hover:border-blue-400 p-5 flex flex-col justify-between text-left shadow-xl group">
+                        <div class="flex items-start justify-between w-full">
+                            <div class="w-16 h-16 rounded-2xl bg-blue-500/20 text-blue-400 border border-blue-500/40 flex items-center justify-center text-3xl group-hover:scale-105 transition shadow-lg">
+                                <i class="fa-solid fa-arrow-down-to-bracket"></i>
+                            </div>
+                            <span class="px-3 py-1 rounded-full text-xs font-mono font-bold bg-blue-900 text-blue-300 border border-blue-700">
+                                <span id="hub-borrowed-count">0</span> THIẾT BỊ ĐANG GIỮ
+                            </span>
+                        </div>
+                        <div>
+                            <span class="text-[11px] font-mono font-bold text-blue-400 uppercase tracking-wider block">THAO TÁC 2</span>
+                            <div class="text-2xl font-black text-white group-hover:text-blue-300 transition">TRẢ THIẾT BỊ (CẤT ĐỒ)</div>
+                            <div class="text-xs text-slate-300 mt-1">Chạm để chọn đồ cần hoàn trả vào ngăn tủ trống</div>
+                        </div>
+                    </button>
+
+                </div>
+
+                <!-- Bottom Auxiliary Strip -->
+                <div class="flex items-center justify-between pt-2 border-t border-slate-700/80">
+                    <button onclick="showHistoryDrawer()" class="btn-touch h-11 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-300 flex items-center gap-2">
+                        <i class="fa-solid fa-clock-rotate-left text-cyan-400"></i>
+                        <span>Xem Lịch Sử Mượn Trả Của Tôi</span>
+                    </button>
+                    <div class="text-xs text-slate-400 flex items-center gap-2">
+                        <i class="fa-solid fa-shield-halved text-cyan-400"></i>
+                        <span>Nhân viên chỉ có quyền Mượn và Trả đồ. Không có quyền can thiệp hệ thống tủ.</span>
+                    </div>
+                </div>
+            </div>
+
+
+            <!-- --------------------------------------------------------- -->
+            <!-- VIEW 3: DÀNH CHO QUẢN TRỊ VIÊN (ADMIN DASHBOARD KIOSK)    -->
+            <!-- Mở ra toàn bộ các chức năng mà Quản Trị Viên có thể dùng   -->
+            <!-- --------------------------------------------------------- -->
+            <div id="view-admin-hub" class="flex-1 flex flex-col justify-between hidden">
+                <!-- Admin Welcome Bar -->
+                <div class="bg-gradient-to-r from-purple-950/80 via-slate-900 to-indigo-950/80 border-2 border-purple-500/80 rounded-2xl p-3 px-4 flex items-center justify-between shadow-xl">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center text-xl border border-purple-400 shadow-inner">
+                            <i class="fa-solid fa-shield-halved"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-base font-black text-white" id="admin-hub-name">TRƯỞNG PHÒNG QUẢN TRỊ</span>
+                                <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-700" id="admin-hub-code">ADMIN-01</span>
+                                <span class="px-2.5 py-0.5 rounded text-[11px] font-bold bg-purple-900 text-purple-200 border border-purple-600 flex items-center gap-1">
+                                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> TOÀN QUYỀN QUẢN TRỊ VIÊN
+                                </span>
+                            </div>
+                            <div class="text-xs text-slate-300">Đã kích hoạt quyền quản trị: Điều khiển Rơ-le, Mở khẩn cấp, Quản lý ngăn tủ và Nhân sự.</div>
+                        </div>
+                    </div>
+
+                    <!-- Auto logout & Logout button -->
+                    <div class="flex items-center gap-3">
+                        <div class="text-right">
+                            <div class="text-[10px] text-slate-400 uppercase font-mono">Phiên Admin:</div>
+                            <div class="text-lg font-black text-amber-400 font-mono"><span id="admin-session-countdown">60</span>s</div>
+                        </div>
+                        <button onclick="logoutKiosk()" class="btn-touch h-10 px-3.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 font-bold text-xs flex items-center gap-1.5">
+                            <i class="fa-solid fa-right-from-bracket"></i>
+                            <span>Thoát Admin</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 6 Industrial Admin Operations Grid (3x2 or 2x3 touch grid) -->
+                <div class="grid grid-cols-3 gap-3 my-auto py-2">
+
+                    <!-- CARD 1: ⚡ MỞ KHẨN CẤP TOÀN BỘ CỬA TỦ -->
+                    <button onclick="executeEmergencyOpenAll()" class="btn-touch h-40 rounded-2xl bg-gradient-to-br from-rose-950 via-slate-900 to-red-950 hover:from-rose-900 hover:to-red-900 border-2 border-rose-500/80 p-4 flex flex-col justify-between text-left shadow-xl group hazard-glow">
+                        <div class="flex items-start justify-between w-full">
+                            <div class="w-12 h-12 rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center text-2xl group-hover:scale-105 transition">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                            </div>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-950 text-rose-300 border border-rose-700">KHẨN CẤP</span>
+                        </div>
+                        <div>
+                            <div class="text-sm font-black text-white group-hover:text-rose-300 transition uppercase">MỞ KHẨN CẤP TOÀN BỘ CỬA</div>
+                            <div class="text-[11px] text-slate-300 mt-0.5 line-clamp-2">Kích hoạt Rơ-le bung đồng loạt 4/4 ngăn tủ cho kiểm kê hoặc sự cố</div>
+                        </div>
+                    </button>
+
+                    <!-- CARD 2: 🎛️ BẢNG ĐIỀU KHIỂN & MỞ TỪNG NGĂN TỦ -->
+                    <button onclick="showAdminSlotsView()" class="btn-touch h-40 rounded-2xl bg-gradient-to-br from-cyan-950 via-slate-900 to-blue-950 hover:from-cyan-900 hover:to-blue-900 border-2 border-cyan-500/80 p-4 flex flex-col justify-between text-left shadow-xl group">
+                        <div class="flex items-start justify-between w-full">
+                            <div class="w-12 h-12 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 flex items-center justify-center text-2xl group-hover:scale-105 transition">
+                                <i class="fa-solid fa-server"></i>
+                            </div>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-700">4 NGĂN TỦ</span>
+                        </div>
+                        <div>
+                            <div class="text-sm font-black text-white group-hover:text-cyan-300 transition uppercase">ĐIỀU KHIỂN TỪNG NGĂN TỦ</div>
+                            <div class="text-[11px] text-slate-300 mt-0.5 line-clamp-2">Bật mở rơ-le từng ngăn, kiểm tra cảm biến và chuyển trạng thái bảo trì</div>
+                        </div>
+                    </button>
+
+                    <!-- CARD 3: 👥 QUẢN LÝ NHÂN SỰ & CẤP MẪU FACEID -->
+                    <button onclick="showAdminUsersView()" class="btn-touch h-40 rounded-2xl bg-gradient-to-br from-purple-950 via-slate-900 to-fuchsia-950 hover:from-purple-900 hover:to-fuchsia-900 border-2 border-purple-500/80 p-4 flex flex-col justify-between text-left shadow-xl group">
+                        <div class="flex items-start justify-between w-full">
+                            <div class="w-12 h-12 rounded-xl bg-purple-500/20 text-purple-400 border border-purple-500/40 flex items-center justify-center text-2xl group-hover:scale-105 transition">
+                                <i class="fa-solid fa-users-gear"></i>
+                            </div>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-700">NHÂN SỰ</span>
+                        </div>
+                        <div>
+                            <div class="text-sm font-black text-white group-hover:text-purple-300 transition uppercase">QUẢN LÝ NHÂN SỰ & FACEID</div>
+                            <div class="text-[11px] text-slate-300 mt-0.5 line-clamp-2">Danh sách nhân viên, khóa/mở tài khoản và chụp gán FaceID tại chỗ</div>
+                        </div>
+                    </button>
+
+                    <!-- CARD 4: 📋 NHẬT KÝ HỆ THỐNG & SỰ KIỆN RƠ-LE -->
+                    <button onclick="showAdminLogsView()" class="btn-touch h-40 rounded-2xl bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-900 hover:from-indigo-900 hover:to-slate-800 border-2 border-indigo-500/80 p-4 flex flex-col justify-between text-left shadow-xl group">
+                        <div class="flex items-start justify-between w-full">
+                            <div class="w-12 h-12 rounded-xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/40 flex items-center justify-center text-2xl group-hover:scale-105 transition">
+                                <i class="fa-solid fa-clipboard-list"></i>
+                            </div>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-950 text-indigo-300 border border-indigo-700">AUDIT LOGS</span>
+                        </div>
+                        <div>
+                            <div class="text-sm font-black text-white group-hover:text-indigo-300 transition uppercase">NHẬT KÝ RƠ-LE & HỆ THỐNG</div>
+                            <div class="text-[11px] text-slate-300 mt-0.5 line-clamp-2">Xem lịch sử kích hoạt mở cửa, thời gian đăng nhập và cảnh báo lỗi</div>
+                        </div>
+                    </button>
+
+                    <!-- CARD 5: 📦 CHẾ ĐỘ MƯỢN / TRẢ (USER MODE DÀNH CHO ADMIN) -->
+                    <button onclick="showUserHub(true)" class="btn-touch h-40 rounded-2xl bg-gradient-to-br from-emerald-950 via-slate-900 to-teal-950 hover:from-emerald-900 hover:to-teal-900 border-2 border-emerald-500/80 p-4 flex flex-col justify-between text-left shadow-xl group">
+                        <div class="flex items-start justify-between w-full">
+                            <div class="w-12 h-12 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-2xl group-hover:scale-105 transition">
+                                <i class="fa-solid fa-dolly"></i>
+                            </div>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-700">MƯỢN / TRẢ</span>
+                        </div>
+                        <div>
+                            <div class="text-sm font-black text-white group-hover:text-emerald-300 transition uppercase">MƯỢN / TRẢ THIẾT BỊ</div>
+                            <div class="text-[11px] text-slate-300 mt-0.5 line-clamp-2">Chuyển sang giao diện lấy và cất thiết bị cá nhân như nhân viên</div>
+                        </div>
+                    </button>
+
+                    <!-- CARD 6: 🖥️ MỞ CỔNG QUẢN TRỊ ĐẦY ĐỦ TRÊN WEB -->
+                    <a href="/" class="btn-touch h-40 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 hover:from-slate-800 hover:to-slate-900 border-2 border-slate-600 p-4 flex flex-col justify-between text-left shadow-xl group block">
+                        <div class="flex items-start justify-between w-full">
+                            <div class="w-12 h-12 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 flex items-center justify-center text-2xl group-hover:scale-105 transition">
+                                <i class="fa-solid fa-desktop"></i>
+                            </div>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-slate-400 border border-slate-700">WEB PORTAL</span>
+                        </div>
+                        <div>
+                            <div class="text-sm font-black text-white group-hover:text-cyan-300 transition uppercase">CỔNG QUẢN TRỊ ĐẦY ĐỦ</div>
+                            <div class="text-[11px] text-slate-300 mt-0.5 line-clamp-2">Mở bảng quản trị tổng quan toàn hệ thống trên trình duyệt Web</div>
+                        </div>
+                    </a>
+
+                </div>
+
+                <!-- Bottom Helper -->
+                <div class="flex items-center justify-between pt-2 border-t border-slate-700/80 text-xs text-slate-400">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-lock text-purple-400"></i>
+                        <span>Phiên làm việc Quản trị viên tự động đóng sau khi hết giờ để bảo mật tủ đồ công nghiệp.</span>
+                    </div>
+                    <button onclick="logoutKiosk()" class="text-rose-400 font-bold hover:underline">Đăng xuất ngay</button>
+                </div>
+            </div>
+
+
+            <!-- --------------------------------------------------------- -->
+            <!-- VIEW 4: ADMIN SLOTS MANAGEMENT (Điều khiển 4 ngăn tủ)      -->
+            <!-- --------------------------------------------------------- -->
+            <div id="view-admin-slots" class="flex-1 flex flex-col justify-between hidden">
+                <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
+                    <div class="flex items-center gap-3">
+                        <button onclick="showAdminHub()" class="btn-touch h-12 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-arrow-left text-purple-400"></i>
+                            <span>QUAY LẠI</span>
+                        </button>
+                        <div>
+                            <h3 class="text-lg font-black text-white flex items-center gap-2">
+                                <span>ĐIỀU KHIỂN RƠ-LE 4 NGĂN TỦ (HUB-A01)</span>
+                                <span class="text-xs px-2 py-0.5 rounded font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">HARDWARE RELAY</span>
+                            </h3>
+                            <p class="text-xs text-slate-400">Chạm trực tiếp vào nút để kích hoạt Rơ-le mở từng ngăn tủ theo ý muốn</p>
+                        </div>
+                    </div>
+                    <button onclick="executeEmergencyOpenAll()" class="btn-touch h-12 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs flex items-center gap-2 shadow-lg shadow-rose-900/30">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <span>MỞ TẤT CẢ 4 CỬA</span>
+                    </button>
+                </div>
+
+                <!-- 4 Slots Interactive Grid -->
+                <div id="admin-slots-grid" class="flex-1 grid grid-cols-2 gap-3 my-3 overflow-y-auto touch-scroll pr-1">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <div class="border-t border-slate-700/80 pt-2 flex items-center justify-between text-xs text-slate-400">
+                    <div>Mỗi lần bấm mở cửa sẽ ghi nhật ký DOOR_OPEN và phát thông báo giọng nói.</div>
+                    <button onclick="showAdminHub()" class="text-purple-400 font-bold hover:underline">Về Bảng Quản Trị</button>
+                </div>
+            </div>
+
+
+            <!-- --------------------------------------------------------- -->
+            <!-- VIEW 5: ADMIN USERS & FACEID MANAGEMENT                   -->
+            <!-- --------------------------------------------------------- -->
+            <div id="view-admin-users" class="flex-1 flex flex-col justify-between hidden">
+                <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
+                    <div class="flex items-center gap-3">
+                        <button onclick="showAdminHub()" class="btn-touch h-12 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-arrow-left text-purple-400"></i>
+                            <span>QUAY LẠI</span>
+                        </button>
+                        <div>
+                            <h3 class="text-lg font-black text-white flex items-center gap-2">
+                                <span>QUẢN LÝ NHÂN SỰ & FACEID TẠI CHỖ</span>
+                                <span class="text-xs px-2 py-0.5 rounded font-mono font-bold bg-purple-950 text-purple-400 border border-purple-800">BIOMETRIC</span>
+                            </h3>
+                            <p class="text-xs text-slate-400">Khóa/mở khóa tài khoản công nhân và gán mẫu FaceID trực tiếp từ camera</p>
+                        </div>
+                    </div>
+                    <button onclick="openQuickEnrollModal()" class="btn-touch h-12 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs flex items-center gap-2 shadow-lg shadow-purple-900/30">
+                        <i class="fa-solid fa-user-plus"></i>
+                        <span>THÊM NHÂN SỰ MỚI</span>
+                    </button>
+                </div>
+
+                <div id="admin-users-list" class="flex-1 flex flex-col gap-2.5 my-3 overflow-y-auto touch-scroll pr-1">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <div class="border-t border-slate-700/80 pt-2 flex items-center justify-between text-xs text-slate-400">
+                    <div>Tài khoản bị khóa (LOCKED) sẽ không thể quét FaceID hoặc mở cửa tủ.</div>
+                    <button onclick="showAdminHub()" class="text-purple-400 font-bold hover:underline">Về Bảng Quản Trị</button>
+                </div>
+            </div>
+
+
+            <!-- --------------------------------------------------------- -->
+            <!-- VIEW 6: ADMIN SYSTEM LOGS & AUDIT                         -->
+            <!-- --------------------------------------------------------- -->
+            <div id="view-admin-logs" class="flex-1 flex flex-col justify-between hidden">
+                <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
+                    <div class="flex items-center gap-3">
+                        <button onclick="showAdminHub()" class="btn-touch h-12 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-arrow-left text-purple-400"></i>
+                            <span>QUAY LẠI</span>
+                        </button>
+                        <div>
+                            <h3 class="text-lg font-black text-white flex items-center gap-2">
+                                <span>NHẬT KÝ HỆ THỐNG & SỰ KIỆN RƠ-LE</span>
+                                <span class="text-xs px-2 py-0.5 rounded font-mono font-bold bg-indigo-950 text-indigo-400 border border-indigo-800">AUDIT LOGS</span>
+                            </h3>
+                            <p class="text-xs text-slate-400">Giám sát theo thời gian thực mọi lần mở cửa, đăng nhập và cảnh báo lỗi</p>
+                        </div>
+                    </div>
+                    <button onclick="loadAdminLogs()" class="btn-touch h-12 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs flex items-center gap-2">
+                        <i class="fa-solid fa-rotate"></i>
+                        <span>LÀM MỚI</span>
+                    </button>
+                </div>
+
+                <div id="admin-logs-list" class="flex-1 flex flex-col gap-2 my-3 overflow-y-auto touch-scroll pr-1 font-mono text-xs">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <div class="border-t border-slate-700/80 pt-2 flex items-center justify-between text-xs text-slate-400">
+                    <div>Lưu trữ toàn bộ sự kiện mở cửa tủ phục vụ công tác thanh tra & an ninh.</div>
+                    <button onclick="showAdminHub()" class="text-purple-400 font-bold hover:underline">Về Bảng Quản Trị</button>
+                </div>
+            </div>
+
+
+            <!-- --------------------------------------------------------- -->
+            <!-- VIEW 7: BORROW VIEW (Digital Twin - Chọn Thiết Bị Cần Lấy)  -->
+            <!-- --------------------------------------------------------- -->
+            <div id="view-borrow" class="flex-1 flex flex-col justify-between hidden">
+                <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
+                    <div class="flex items-center gap-3">
+                        <button onclick="returnToProperHub()" class="btn-touch h-12 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-arrow-left text-cyan-400"></i>
+                            <span>QUAY LẠI</span>
+                        </button>
+                        <div>
+                            <h3 class="text-lg font-black text-white flex items-center gap-2">
+                                <span>CHỌN THIẾT BỊ BẠN MUỐN MƯỢN</span>
+                                <span class="text-xs px-2 py-0.5 rounded font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">CỬA TỦ SẼ TỰ MỞ</span>
+                            </h3>
+                            <p class="text-xs text-slate-400">Chạm trực tiếp vào nút "MỞ CỬA LẤY ĐỒ" của ngăn tủ mong muốn</p>
+                        </div>
+                    </div>
+                    <span class="text-xs text-slate-400 font-mono"><span id="borrow-avail-count">0</span> ngăn sẵn sàng</span>
+                </div>
+
+                <div id="borrow-items-grid" class="flex-1 grid grid-cols-2 gap-3 my-3 overflow-y-auto touch-scroll pr-1"></div>
+
+                <div class="border-t border-slate-700/80 pt-2 flex items-center justify-between text-xs text-slate-400">
+                    <div>Thiết bị sau khi nhận sẽ được liên kết với mã nhân viên của bạn.</div>
+                    <button onclick="returnToProperHub()" class="text-cyan-400 font-bold hover:underline">Hủy thao tác</button>
+                </div>
+            </div>
+
+
+            <!-- --------------------------------------------------------- -->
+            <!-- VIEW 8: RETURN VIEW (Digital Twin - Chọn Thiết Bị Cần Trả) -->
+            <!-- --------------------------------------------------------- -->
+            <div id="view-return" class="flex-1 flex flex-col justify-between hidden">
+                <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
+                    <div class="flex items-center gap-3">
+                        <button onclick="returnToProperHub()" class="btn-touch h-12 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-arrow-left text-cyan-400"></i>
+                            <span>QUAY LẠI</span>
+                        </button>
+                        <div>
+                            <h3 class="text-lg font-black text-white flex items-center gap-2">
+                                <span>DANH SÁCH THIẾT BỊ ĐANG MƯỢN CẦN TRẢ</span>
+                                <span class="text-xs px-2 py-0.5 rounded font-mono font-bold bg-blue-950 text-blue-400 border border-blue-800">TỰ PHÂN BỔ NGĂN</span>
+                            </h3>
+                            <p class="text-xs text-slate-400">Chọn thiết bị bạn muốn hoàn trả lại vào tủ đồ</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="return-items-list" class="flex-1 flex flex-col gap-3 my-3 overflow-y-auto touch-scroll pr-1"></div>
+
+                <div class="border-t border-slate-700/80 pt-2 flex items-center justify-between text-xs text-slate-400">
+                    <div>Sau khi bấm Trả, Rơ-le sẽ tự động bật mở ngăn tủ trống để bạn cất đồ.</div>
+                    <button onclick="returnToProperHub()" class="text-cyan-400 font-bold hover:underline">Hủy thao tác</button>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+
+    <!-- ================================================================= -->
+    <!-- MODAL 1: GIANT TOUCH NUMPAD FOR PIN / CODE ENTRY                  -->
+    <!-- Optimized for 8-10" screens with large buttons (>= 70px)          -->
+    <!-- ================================================================= -->
+    <div id="modal-numpad" class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-kiosk-panel border-2 border-cyan-500 rounded-3xl w-full max-w-md p-5 flex flex-col shadow-2xl relative">
+            
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-9 h-9 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-calculator"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-black text-white">BÀN PHÍM CẢM ỨNG PIN / MÃ</h3>
+                        <p class="text-[11px] text-slate-400">Nhập Mã Nhân Viên hoặc Mã PIN để mở tủ</p>
+                    </div>
+                </div>
+                <button onclick="closeNumpadModal()" class="btn-touch w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Preset Fast Keys (Admin & Phó Phòng) -->
+            <div class="flex gap-2 mt-3 overflow-x-auto pb-1">
+                <button onclick="quickFillNumpad('ADMIN-01')" class="btn-touch px-3 py-1.5 rounded-lg bg-purple-950/90 border border-purple-600 text-xs font-mono font-bold text-purple-300 shrink-0">
+                    TRƯỞNG PHÒNG: ADMIN-01
+                </button>
+                <button onclick="quickFillNumpad('admin123')" class="btn-touch px-3 py-1.5 rounded-lg bg-purple-950/90 border border-purple-600 text-xs font-mono font-bold text-purple-300 shrink-0">
+                    PIN: admin123
+                </button>
+                <button onclick="quickFillNumpad('ADMIN-02')" class="btn-touch px-3 py-1.5 rounded-lg bg-indigo-950/90 border border-indigo-600 text-xs font-mono font-bold text-indigo-300 shrink-0">
+                    PHÓ PHÒNG: ADMIN-02
+                </button>
+                <button onclick="quickFillNumpad('subadmin123')" class="btn-touch px-3 py-1.5 rounded-lg bg-indigo-950/90 border border-indigo-600 text-xs font-mono font-bold text-indigo-300 shrink-0">
+                    PIN: subadmin123
+                </button>
+            </div>
+
+            <!-- PIN Display Box -->
+            <div class="my-3 bg-slate-900 border-2 border-cyan-500/60 rounded-2xl p-3 flex items-center justify-between shadow-inner">
+                <div class="flex-1">
+                    <span class="text-[10px] uppercase font-mono font-bold text-slate-400 block">MÃ ĐÃ NHẬP:</span>
+                    <input id="numpad-input" type="text" readonly placeholder="Chạm số bên dưới..." class="bg-transparent text-white font-mono text-2xl font-black tracking-widest outline-none w-full">
+                </div>
+                <button onclick="numpadBackspace()" class="btn-touch w-12 h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-lg ml-2">
+                    <i class="fa-solid fa-delete-left"></i>
+                </button>
+            </div>
+
+            <!-- 3x4 Touch Numpad Grid (Height >= 70px per key) -->
+            <div class="grid grid-cols-3 gap-2.5">
+                <button onclick="numpadPress('1')" class="btn-touch h-16 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl font-black text-white shadow">1</button>
+                <button onclick="numpadPress('2')" class="btn-touch h-16 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl font-black text-white shadow">2</button>
+                <button onclick="numpadPress('3')" class="btn-touch h-16 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl font-black text-white shadow">3</button>
+
+                <button onclick="numpadPress('4')" class="btn-touch h-16 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl font-black text-white shadow">4</button>
+                <button onclick="numpadPress('5')" class="btn-touch h-16 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl font-black text-white shadow">5</button>
+                <button onclick="numpadPress('6')" class="btn-touch h-16 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl font-black text-white shadow">6</button>
+
+                <button onclick="numpadPress('7')" class="btn-touch h-16 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl font-black text-white shadow">7</button>
+                <button onclick="numpadPress('8')" class="btn-touch h-16 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl font-black text-white shadow">8</button>
+                <button onclick="numpadPress('9')" class="btn-touch h-16 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl font-black text-white shadow">9</button>
+
+                <button onclick="numpadClear()" class="btn-touch h-16 rounded-2xl bg-rose-950/60 hover:bg-rose-900 border border-rose-700 text-sm font-bold text-rose-300">XÓA HẾT</button>
+                <button onclick="numpadPress('0')" class="btn-touch h-16 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl font-black text-white shadow">0</button>
+                <button onclick="numpadSubmit()" id="btn-numpad-submit" class="btn-touch h-16 rounded-2xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 border border-cyan-400 text-sm font-black text-white shadow-lg shadow-cyan-600/30 flex items-center justify-center gap-1.5">
+                    <span>XÁC NHẬN</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </div>
+
+            <div id="numpad-error" class="text-xs text-rose-400 text-center font-bold mt-2 min-h-[1.25rem]"></div>
+        </div>
+    </div>
+
+
+    <!-- ================================================================= -->
+    <!-- MODAL 2: QUICK FACEID ENROLLMENT WITH LIVE CAMERA & VERIFICATION  -->
+    <!-- ================================================================= -->
+    <div id="modal-quick-enroll" class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-5 hidden">
+        <div class="bg-kiosk-panel border-2 border-purple-500 rounded-3xl w-full max-w-4xl max-h-[94vh] p-5 sm:p-6 flex flex-col shadow-2xl relative overflow-y-auto touch-scroll">
+            
+            <!-- Header -->
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 to-pink-600 text-white flex items-center justify-center text-xl shadow-lg shadow-purple-900/40">
+                        <i class="fa-solid fa-camera"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-white tracking-wide">ĐĂNG KÝ FACEID NHANH TẠI KIOSK</h3>
+                        <p class="text-[11px] sm:text-xs text-slate-400">Xem camera trực tiếp, canh chỉnh góc mặt và chụp để xác nhận FaceID</p>
+                    </div>
+                </div>
+                <button onclick="closeQuickEnrollModal()" class="btn-touch w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-lg transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Body Grid: 2 Columns (Left: Camera & Snap / Right: Form & Save) -->
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-5 mt-4">
+                
+                <!-- COLUMN 1: LIVE CAMERA VIEW & SNAPSHOT CONFIRMATION (7 cols) -->
+                <div class="md:col-span-7 flex flex-col space-y-2.5">
+                    
+                    <!-- Camera Viewport Box -->
+                    <div class="relative w-full aspect-[4/3] bg-black rounded-2xl overflow-hidden border-2 border-purple-500/70 shadow-2xl flex items-center justify-center group">
+                        
+                        <!-- Live Stream Video -->
+                        <img id="enroll-cam-feed" src="/video_feed" alt="Camera Stream" class="w-full h-full object-cover">
+                        
+                        <!-- Futuristic Laser Scan Beam -->
+                        <div class="absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent laser-scan pointer-events-none opacity-80"></div>
+                        
+                        <!-- HUD Corner Brackets -->
+                        <div class="absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-cyan-400 pointer-events-none"></div>
+                        <div class="absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-cyan-400 pointer-events-none"></div>
+                        <div class="absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-cyan-400 pointer-events-none"></div>
+                        <div class="absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-cyan-400 pointer-events-none"></div>
+
+                        <!-- Center Face Oval Guide -->
+                        <div class="absolute inset-x-12 inset-y-6 border-2 border-dashed border-purple-400/40 rounded-full pointer-events-none flex flex-col items-center justify-end pb-2">
+                            <span class="text-[10px] text-purple-200/80 font-mono tracking-wider bg-black/50 px-2 py-0.5 rounded backdrop-blur-sm">CĂN CHỈNH KHUÔN MẶT</span>
+                        </div>
+
+                        <!-- Top-Left Tag: Live Camera -->
+                        <div class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-slate-900/90 border border-purple-500/50 text-[10px] font-bold text-white flex items-center gap-1.5 shadow backdrop-blur-sm pointer-events-none">
+                            <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+                            <span>LIVE CAMERA</span>
+                        </div>
+
+                        <!-- Top-Right Tag: Live Face Status -->
+                        <div id="enroll-cam-status-badge" class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-900/90 border border-amber-500/50 text-[10px] font-mono font-bold text-amber-300 flex items-center gap-1.5 shadow backdrop-blur-sm pointer-events-none">
+                            <span id="enroll-cam-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                            <span id="enroll-cam-status-text">ĐANG QUÉT TÌM KHUÔN MẶT...</span>
+                        </div>
+
+                        <!-- Shutter Flash Effect -->
+                        <div id="enroll-cam-flash" class="absolute inset-0 bg-white pointer-events-none opacity-0 transition-opacity duration-200 z-20"></div>
+
+                        <!-- Countdown Animation Overlay -->
+                        <div id="enroll-countdown-overlay" class="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center hidden pointer-events-none z-30">
+                            <span id="enroll-countdown-num" class="text-7xl font-black text-white font-mono animate-bounce drop-shadow-[0_0_25px_rgba(236,72,153,0.9)]">3</span>
+                            <span class="text-xs font-bold text-purple-300 tracking-wider mt-2">GIỮ NGUYÊN TƯ THẾ...</span>
+                        </div>
+
+                        <!-- Snapshot Result Preview Overlay (Shows when captured) -->
+                        <div id="enroll-snap-preview-wrap" class="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center hidden z-15">
+                            <img id="enroll-snap-preview-img" src="" alt="Captured Face" class="w-full h-full object-cover">
+                            
+                            <!-- Success Banner -->
+                            <div class="absolute top-2.5 left-2.5 px-3 py-1 rounded-full bg-emerald-950/95 border border-emerald-500 text-emerald-300 font-bold text-[11px] flex items-center gap-1.5 shadow-lg backdrop-blur-sm">
+                                <i class="fa-solid fa-circle-check text-emerald-400"></i>
+                                <span>ẢNH CHỤP XÁC NHẬN</span>
+                            </div>
+
+                            <!-- Bottom Action Bar on Preview -->
+                            <div class="absolute bottom-2.5 inset-x-2.5 flex justify-between items-center bg-slate-900/90 backdrop-blur-md p-2 rounded-xl border border-slate-700 shadow-xl">
+                                <div class="text-[11px] text-emerald-400 font-bold flex items-center gap-1.5 px-2">
+                                    <i class="fa-solid fa-wand-magic-sparkles text-cyan-400"></i>
+                                    <span>Chất lượng ảnh đạt chuẩn AI</span>
+                                </div>
+                                <button type="button" onclick="retakeEnrollPhoto()" class="btn-touch px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-white font-bold flex items-center gap-1.5 transition">
+                                    <i class="fa-solid fa-rotate-left text-amber-400"></i>
+                                    <span>Chụp lại</span>
+                                </button>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Under-Camera Quick Action Buttons -->
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="snapEnrollPhoto()" id="btn-snap-enroll" class="btn-touch h-11 rounded-xl bg-purple-900/80 hover:bg-purple-800 border border-purple-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-purple-950/50 transition">
+                            <i class="fa-solid fa-camera text-sm text-purple-300"></i>
+                            <span>CHỤP ẢNH XÁC NHẬN</span>
+                        </button>
+                        <button type="button" onclick="retakeEnrollPhoto()" id="btn-retake-enroll" class="btn-touch h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition">
+                            <i class="fa-solid fa-arrows-rotate text-sm text-cyan-400"></i>
+                            <span>XEM LẠI CAMERA</span>
+                        </button>
+                    </div>
+
+                </div>
+
+                <!-- COLUMN 2: EMPLOYEE FORM & SUBMIT (5 cols) -->
+                <div class="md:col-span-5 flex flex-col justify-between space-y-4">
+                    
+                    <div class="space-y-3">
+                        <div>
+                            <label class="text-xs font-bold text-slate-300 block mb-1">
+                                <i class="fa-solid fa-id-card text-purple-400 mr-1"></i> Mã Nhân Viên *
+                            </label>
+                            <input id="enroll-code" type="text" placeholder="VD: NV-202699" class="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white font-mono text-sm focus:border-purple-400 outline-none transition">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold text-slate-300 block mb-1">
+                                <i class="fa-solid fa-user text-purple-400 mr-1"></i> Họ Và Tên *
+                            </label>
+                            <input id="enroll-name" type="text" placeholder="VD: Nguyễn Hoàng Long" class="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white text-sm focus:border-purple-400 outline-none transition">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold text-slate-300 block mb-1">
+                                <i class="fa-solid fa-building text-purple-400 mr-1"></i> Phòng Ban / Phân Xưởng
+                            </label>
+                            <input id="enroll-dept" type="text" value="Phòng Vận Hành Xưởng" class="w-full h-12 bg-slate-900 border border-slate-700 rounded-xl px-4 text-white text-sm focus:border-purple-400 outline-none transition">
+                        </div>
+
+                        <!-- Real-time Verification Helper Card -->
+                        <div id="enroll-verify-status-box" class="p-3 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs space-y-1">
+                            <div class="flex items-center gap-1.5 text-cyan-400 font-bold">
+                                <i class="fa-solid fa-shield-halved"></i>
+                                <span id="enroll-verify-title">Chế độ Camera Trực Tiếp</span>
+                            </div>
+                            <p id="enroll-verify-desc" class="text-[11px] text-slate-400 leading-relaxed">
+                                Đứng thẳng trước camera, nhìn thẳng vào tâm khung và bấm chụp ảnh xác nhận.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <div class="pt-2">
+                        <button onclick="submitQuickEnroll()" id="btn-submit-enroll" class="btn-touch w-full h-16 rounded-2xl bg-gradient-to-r from-purple-600 via-pink-600 to-purple-600 hover:from-purple-500 hover:to-pink-500 border border-purple-400 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-purple-900/40 transition">
+                            <i class="fa-solid fa-camera text-base"></i>
+                            <span id="btn-submit-enroll-text">CHỤP VÀ GÁN KHUÔN MẶT NGAY (3s)</span>
+                        </button>
+                        <div id="enroll-msg" class="text-xs text-center font-bold mt-2 min-h-[1.25rem]"></div>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+
+    <!-- ================================================================= -->
+    <!-- MODAL 3: PERSONAL HISTORY DRAWER                                  -->
+    <!-- ================================================================= -->
+    <div id="modal-history" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-kiosk-panel border-2 border-slate-700 rounded-3xl w-full max-w-2xl max-h-[85vh] p-5 flex flex-col shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-clock-rotate-left text-cyan-400 text-xl"></i>
+                    <div>
+                        <h3 class="text-base font-black text-white">LỊCH SỬ MƯỢN TRẢ CỦA TÔI</h3>
+                        <p class="text-[11px] text-slate-400">Các giao dịch gần nhất tại hệ thống Smart Hub</p>
+                    </div>
+                </div>
+                <button onclick="closeHistoryDrawer()" class="btn-touch w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div id="history-content-list" class="flex-1 overflow-y-auto touch-scroll my-3 space-y-2">
+                <div class="text-center py-8 text-slate-500 text-xs">Đang tải lịch sử...</div>
+            </div>
+
+            <button onclick="closeHistoryDrawer()" class="btn-touch h-12 w-full rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm">
+                ĐÓNG LỊCH SỬ
+            </button>
+        </div>
+    </div>
+
+
+    <!-- ================================================================= -->
+    <!-- FULLSCREEN POPUP: RELAY DOOR OPENED SUCCESS ANIMATION             -->
+    <!-- ================================================================= -->
+    <div id="overlay-door-open" class="fixed inset-0 bg-black/90 backdrop-blur-lg z-50 flex items-center justify-center p-6 hidden">
+        <div class="bg-kiosk-panel border-4 border-emerald-500 rounded-3xl max-w-lg w-full p-8 text-center flex flex-col items-center door-open-pulse shadow-2xl relative">
+            <div class="w-24 h-24 rounded-full bg-emerald-500/20 text-emerald-400 border-4 border-emerald-500 flex items-center justify-center text-5xl mb-4">
+                <i class="fa-solid fa-lock-open"></i>
+            </div>
+
+            <div class="text-xs font-mono font-bold text-emerald-400 uppercase tracking-widest bg-emerald-950 px-3 py-1 rounded-full border border-emerald-800">RƠ-LE PHẦN CỨNG ĐÃ KÍCH HOẠT</div>
+            <h2 id="door-popup-title" class="text-3xl font-black text-white mt-3">CỬA NGĂN SỐ 1 ĐÃ MỞ!</h2>
+            <p id="door-popup-sub" class="text-sm text-slate-300 mt-2 max-w-sm">Vui lòng lấy/cất thiết bị và đóng chặt cửa ngăn tủ sau khi hoàn tất.</p>
+
+            <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden mt-6">
+                <div id="door-progress-bar" class="bg-emerald-500 h-full w-full transition-all duration-100 ease-linear"></div>
+            </div>
+
+            <button onclick="closeDoorOverlay()" class="btn-touch h-14 w-full mt-6 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-base shadow-lg shadow-emerald-600/30">
+                TÔI ĐÃ LẤY / CẤT ĐỒ XONG ➔
+            </button>
+        </div>
+    </div>
+    <!-- ================================================================= -->
+    <!-- FULLSCREEN MODAL: ACCOUNT LOCKED WARNING NOTIFICATION             -->
+    <!-- ================================================================= -->
+    <div id="modal-account-locked" class="fixed inset-0 bg-black/90 backdrop-blur-xl z-50 flex items-center justify-center p-6 hidden">
+        <div class="bg-kiosk-panel border-4 border-rose-500 rounded-3xl max-w-lg w-full p-8 text-center flex flex-col items-center shadow-2xl relative">
+            <!-- Red Lock Icon -->
+            <div class="w-24 h-24 rounded-3xl bg-rose-500/20 text-rose-400 border-2 border-rose-500/50 flex items-center justify-center text-5xl mb-4 shadow-xl shadow-rose-900/50">
+                <i class="fa-solid fa-user-lock"></i>
+            </div>
+
+            <!-- Danger Pill -->
+            <div class="text-xs font-mono font-bold text-rose-300 uppercase tracking-widest bg-rose-950 px-4 py-1.5 rounded-full border border-rose-700 flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
+                <span>TÀI KHOẢN ĐANG BỊ KHÓA (LOCKED)</span>
+            </div>
+
+            <h2 class="text-2xl font-black text-white mt-4 uppercase tracking-wide">
+                TỪ CHỐI MƯỢN & XÁC NHẬN
+            </h2>
+
+            <div class="bg-slate-900/90 border border-rose-500/40 rounded-2xl p-4 w-full mt-4 text-left space-y-2">
+                <div class="flex items-center justify-between text-xs border-b border-slate-800 pb-2">
+                    <span class="text-slate-400">Nhân viên:</span>
+                    <span id="locked-modal-name" class="font-bold text-white text-sm">--</span>
+                </div>
+                <div class="flex items-center justify-between text-xs border-b border-slate-800 pb-2">
+                    <span class="text-slate-400">Mã nhân viên:</span>
+                    <span id="locked-modal-code" class="font-mono font-bold text-cyan-400 text-sm">--</span>
+                </div>
+                <div class="flex items-center justify-between text-xs text-rose-400 font-bold">
+                    <span>Trạng thái:</span>
+                    <span class="px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[11px]">ĐÃ KHÓA BỞI QUẢN TRỊ VIÊN</span>
+                </div>
+            </div>
+
+            <div class="bg-rose-950/50 border border-rose-600/40 rounded-xl p-3.5 mt-4 text-xs text-rose-200 text-center leading-relaxed font-sans">
+                <i class="fa-solid fa-triangle-exclamation text-rose-400 mr-1.5 text-sm"></i>
+                <strong>Quản trị viên đã khóa tài khoản này!</strong><br>
+                Bạn <strong>KHÔNG ĐƯỢC PHÉP MƯỢN</strong> thiết bị hoặc <strong>XÁC NHẬN</strong> thao tác trên hệ thống.<br>
+                Vui lòng liên hệ Người quản lý hoặc Trưởng phòng để được mở khóa.
+            </div>
+
+            <button onclick="closeLockedAccountModal()" class="btn-touch h-14 w-full mt-6 rounded-2xl bg-gradient-to-r from-rose-600 to-red-700 hover:from-rose-500 hover:to-red-600 border border-rose-400 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-rose-900/50">
+                <i class="fa-solid fa-check"></i>
+                <span>TÔI ĐÃ HIỂU & ĐÓNG THÔNG BÁO</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- MODAL 4: CAPTURED FACE FEEDBACK & FAST ASSIGN MODAL               -->
+    <!-- ================================================================= -->
+    <div id="modal-kiosk-unknown-face" class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-kiosk-panel border-2 border-amber-500 rounded-3xl w-full max-w-lg p-5 flex flex-col shadow-2xl relative">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-camera"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-black text-white">KẾT QUẢ CHỤP NHẬN DIỆN</h3>
+                        <p class="text-[11px] text-slate-400" id="snap-result-subtitle">Phân tích khuôn mặt từ camera trực tiếp</p>
+                    </div>
+                </div>
+                <button onclick="closeUnknownFaceModal()" class="btn-touch w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Captured Crop Preview -->
+            <div class="my-3 flex items-center gap-4 bg-slate-900/90 border border-slate-700/80 p-3 rounded-2xl">
+                <div class="w-20 h-20 rounded-xl border-2 border-amber-400 overflow-hidden bg-black shrink-0 shadow-lg">
+                    <img id="snap-preview-crop" src="" alt="Captured Face" class="w-full h-full object-cover">
+                </div>
+                <div class="flex-1">
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-bold font-mono bg-amber-950 text-amber-300 border border-amber-800" id="snap-status-badge">
+                        <span>⚠️ CHƯA ĐĂNG KÝ MẪU</span>
+                    </div>
+                    <div id="snap-result-text" class="text-xs text-slate-300 mt-1.5 leading-relaxed font-semibold">
+                        Khuôn mặt này chưa có trong cơ sở dữ liệu FaceID của hệ thống.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Fast Action: Assign to existing account (Admin, Phó phòng, etc.) -->
+            <div id="snap-assign-section" class="bg-slate-900/60 border border-slate-800 p-3 rounded-2xl space-y-2">
+                <label class="text-xs font-bold text-slate-300 block">
+                    <i class="fa-solid fa-link text-cyan-400 mr-1"></i> Gán khuôn mặt này cho tài khoản có sẵn:
+                </label>
+                <div class="flex gap-2">
+                    <select id="snap-assign-select" class="flex-1 h-12 bg-slate-900 border border-slate-700 rounded-xl px-3 text-white text-xs font-mono outline-none focus:border-cyan-400">
+                        <!-- Populated dynamically -->
+                    </select>
+                    <button onclick="submitAssignCapturedFace()" id="btn-snap-assign" class="btn-touch px-4 h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs shadow-lg shrink-0 flex items-center gap-1.5">
+                        <i class="fa-solid fa-check"></i>
+                        <span>GÁN NGAY</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Alternate Action: Enroll new employee -->
+            <div class="mt-3 flex gap-2">
+                <button onclick="openQuickEnrollFromSnap()" class="btn-touch flex-1 h-12 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow">
+                    <i class="fa-solid fa-user-plus"></i>
+                    <span>ĐĂNG KÝ NHÂN SỰ MỚI</span>
+                </button>
+                <button onclick="closeUnknownFaceModal()" class="btn-touch px-5 h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
+                    ĐÓNG
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- FLOATING TOAST NOTIFICATION                                       -->
+    <!-- ================================================================= -->
+    <div id="kiosk-toast" class="fixed top-5 right-5 z-50 max-w-md bg-slate-900/95 border-2 rounded-2xl p-4 shadow-2xl transition-all duration-300 transform translate-y-[-140px] opacity-0 pointer-events-none flex items-start gap-3.5">
+        <div id="kiosk-toast-icon-wrap" class="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0">
+            <i id="kiosk-toast-icon" class="fa-solid fa-info"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+            <h4 id="kiosk-toast-title" class="text-sm font-black text-white uppercase tracking-wide">THÔNG BÁO</h4>
+            <p id="kiosk-toast-msg" class="text-xs text-slate-300 mt-1 leading-relaxed">Nội dung</p>
+        </div>
+        <button onclick="hideKioskToast()" class="text-slate-400 hover:text-white p-1 text-sm">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+    </div>
+
+
+    <!-- ================================================================= -->
+    <!-- JAVASCRIPT: STRICT ROLE-BASED LOGIC, AUDIO FX, & HARDWARE CONTROL -->
+    <!-- ================================================================= -->
+    <script>
+        // State variables
+        let currentUser = null;
+        let availableAssets = [];
+        let activeBorrows = [];
+        let pollingTimer = null;
+        let sessionTimer = null;
+        let sessionCountdown = 45;
+        let isAudioEnabled = true;
+        let currentView = 'idle'; // 'idle', 'user-hub', 'admin-hub', 'admin-slots', 'admin-users', 'admin-logs', 'borrow', 'return'
+        let numpadCode = '';
+
+        // Role verification helper
+        function isUserAdmin(user) {
+            if (!user) return false;
+            const r = (user.role_code || '').toUpperCase();
+            return r === 'ADMIN' || r === 'SUB_ADMIN';
+        }
+
+        // Audio Context Synthesizer (Offline, Works in LAN without external files)
+        let audioCtx = null;
+        function getAudioContext() {
+            if (!audioCtx) {
+                const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtxClass) audioCtx = new AudioCtxClass();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        }
+
+        function playRelayClick() {
+            if (!isAudioEnabled) return;
+            try {
+                const ctx = getAudioContext();
+                if (!ctx) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(140, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(40, ctx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.7, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.09);
+
+                setTimeout(() => {
+                    const osc2 = ctx.createOscillator();
+                    const gain2 = ctx.createGain();
+                    osc2.type = 'sine';
+                    osc2.frequency.setValueAtTime(2400, ctx.currentTime);
+                    gain2.gain.setValueAtTime(0.5, ctx.currentTime);
+                    gain2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.04);
+                    osc2.connect(gain2);
+                    gain2.connect(ctx.destination);
+                    osc2.start();
+                    osc2.stop(ctx.currentTime + 0.05);
+                }, 40);
+            } catch (e) {}
+        }
+
+        function playSuccessChime() {
+            if (!isAudioEnabled) return;
+            try {
+                const ctx = getAudioContext();
+                if (!ctx) return;
+                const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
+                notes.forEach((freq, idx) => {
+                    setTimeout(() => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start();
+                        osc.stop(ctx.currentTime + 0.26);
+                    }, idx * 100);
+                });
+            } catch (e) {}
+        }
+
+        function playHazardAlarm() {
+            if (!isAudioEnabled) return;
+            try {
+                const ctx = getAudioContext();
+                if (!ctx) return;
+                for (let i = 0; i < 3; i++) {
+                    setTimeout(() => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(800, ctx.currentTime);
+                        osc.frequency.linearRampToValueAtTime(400, ctx.currentTime + 0.15);
+                        gain.gain.setValueAtTime(0.4, ctx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start();
+                        osc.stop(ctx.currentTime + 0.16);
+                    }, i * 180);
+                }
+            } catch (e) {}
+        }
+
+        function playKeyClick() {
+            if (!isAudioEnabled) return;
+            try {
+                const ctx = getAudioContext();
+                if (!ctx) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(900, ctx.currentTime);
+                gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.03);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.035);
+            } catch (e) {}
+        }
+
+        function speakVietnamese(text) {
+            if (!isAudioEnabled) return;
+            if (!('speechSynthesis' in window)) return;
+            try {
+                window.speechSynthesis.cancel();
+                const utter = new SpeechSynthesisUtterance(text);
+                utter.lang = 'vi-VN';
+                utter.rate = 1.05;
+                utter.pitch = 1.0;
+                window.speechSynthesis.speak(utter);
+            } catch (e) {}
+        }
+
+        function toggleAudioAssistant() {
+            isAudioEnabled = !isAudioEnabled;
+            const btn = document.getElementById('btn-audio-toggle');
+            const icon = document.getElementById('audio-icon');
+            const text = document.getElementById('audio-text');
+            if (isAudioEnabled) {
+                btn.className = "btn-touch h-10 px-3 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 text-slate-300";
+                icon.className = "fa-solid fa-volume-high text-cyan-400";
+                text.innerText = "Giọng Nói: BẬT";
+                speakVietnamese("Trợ lý giọng nói đã được bật.");
+            } else {
+                btn.className = "btn-touch h-10 px-3 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 text-slate-500";
+                icon.className = "fa-solid fa-volume-xmark text-slate-500";
+                text.innerText = "Giọng Nói: TẮT";
+                if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            }
+        }
+
+        function updateClock() {
+            const now = new Date();
+            const timeStr = now.toTimeString().split(' ')[0];
+            const dateStr = String(now.getDate()).padStart(2, '0') + '/' +
+                            String(now.getMonth() + 1).padStart(2, '0') + '/' +
+                            now.getFullYear();
+            const timeElem = document.getElementById('live-time');
+            const dateElem = document.getElementById('live-date');
+            if (timeElem) timeElem.innerText = timeStr;
+            if (dateElem) dateElem.innerText = dateStr;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+
+        // -------------------------------------------------------------
+        // TOAST NOTIFICATIONS & ACCOUNT LOCKED MODAL HANDLERS
+        // -------------------------------------------------------------
+        let toastTimeout = null;
+        function showKioskToast(title, message, type = 'info') {
+            const toast = document.getElementById('kiosk-toast');
+            const titleElem = document.getElementById('kiosk-toast-title');
+            const msgElem = document.getElementById('kiosk-toast-msg');
+            const iconWrap = document.getElementById('kiosk-toast-icon-wrap');
+            const icon = document.getElementById('kiosk-toast-icon');
+
+            if (!toast || !titleElem || !msgElem) return;
+
+            titleElem.innerText = title;
+            msgElem.innerText = message;
+
+            if (type === 'danger') {
+                toast.className = "fixed top-5 right-5 z-50 max-w-md bg-slate-900/95 border-2 border-rose-500 rounded-2xl p-4 shadow-2xl shadow-rose-950/60 transition-all duration-300 transform translate-y-0 opacity-100 flex items-start gap-3.5";
+                iconWrap.className = "w-11 h-11 rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center text-xl shrink-0";
+                icon.className = "fa-solid fa-lock";
+            } else if (type === 'success') {
+                toast.className = "fixed top-5 right-5 z-50 max-w-md bg-slate-900/95 border-2 border-emerald-500 rounded-2xl p-4 shadow-2xl shadow-emerald-950/60 transition-all duration-300 transform translate-y-0 opacity-100 flex items-start gap-3.5";
+                iconWrap.className = "w-11 h-11 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-xl shrink-0";
+                icon.className = "fa-solid fa-unlock";
+            } else {
+                toast.className = "fixed top-5 right-5 z-50 max-w-md bg-slate-900/95 border-2 border-cyan-500 rounded-2xl p-4 shadow-2xl shadow-cyan-950/60 transition-all duration-300 transform translate-y-0 opacity-100 flex items-start gap-3.5";
+                iconWrap.className = "w-11 h-11 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 flex items-center justify-center text-xl shrink-0";
+                icon.className = "fa-solid fa-circle-info";
+            }
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                hideKioskToast();
+            }, 6000);
+        }
+
+        function hideKioskToast() {
+            const toast = document.getElementById('kiosk-toast');
+            if (toast) {
+                toast.classList.add('translate-y-[-140px]', 'opacity-0', 'pointer-events-none');
+            }
+        }
+
+        let lastLockedAlertTs = 0;
+        function showLockedAccountModal(name, code, force = false) {
+            const now = Date.now();
+            if (!force && (now - lastLockedAlertTs < 8000)) return; // 8s debounce for camera polling
+            lastLockedAlertTs = now;
+
+            const modal = document.getElementById('modal-account-locked');
+            if (!modal) return;
+            document.getElementById('locked-modal-name').innerText = name || 'Nhân viên';
+            document.getElementById('locked-modal-code').innerText = code || 'N/A';
+            modal.classList.remove('hidden');
+
+            playHazardAlarm();
+            speakVietnamese(`Cảnh báo: Tài khoản của ${name || 'bạn'} đã bị khóa bởi quản trị viên. Bạn không được phép mượn thiết bị hoặc xác nhận trên hệ thống.`);
+        }
+
+        function closeLockedAccountModal() {
+            const modal = document.getElementById('modal-account-locked');
+            if (modal) modal.classList.add('hidden');
+            lastLockedAlertTs = Date.now();
+        }
+
+
+        // -------------------------------------------------------------
+        // POLLING KIOSK STATUS & RECOGNITION
+        // -------------------------------------------------------------
+        async function fetchKioskStatus() {
+            try {
+                const res = await fetch('/api/kiosk/status');
+                if (!res.ok) return;
+                const data = await res.json();
+                window.lastKioskFaceDetected = !!data.face_detected;
+
+                availableAssets = data.available_assets || [];
+                const person = data.person;
+
+                const availCount = availableAssets.length;
+                document.getElementById('idle-avail-count').innerText = availCount;
+                document.getElementById('hub-avail-count').innerText = availCount;
+                const borrowAvailCount = document.getElementById('borrow-avail-count');
+                if (borrowAvailCount) borrowAvailCount.innerText = availCount;
+
+                updateCameraPersonCard(person);
+
+                if (person && person.is_recognized) {
+                    if (person.is_locked) {
+                        // If locked employee was active, force logout immediately
+                        if (currentUser && currentUser.id === person.id) {
+                            logoutKiosk();
+                        }
+                        showLockedAccountModal(person.name, person.code);
+                    } else {
+                        activeBorrows = data.active_borrows || [];
+                        document.getElementById('hub-borrowed-count').innerText = activeBorrows.length;
+
+                        if (!currentUser || currentUser.id !== person.id) {
+                            currentUser = person;
+                            onUserAuthenticated(person);
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error('Kiosk polling error:', err);
+            }
+        }
+
+        function updateCameraPersonCard(person) {
+            const statusBadge = document.getElementById('user-status-badge');
+            const nameElem = document.getElementById('user-name');
+            const detailElem = document.getElementById('user-detail');
+            const avatarWrap = document.getElementById('user-avatar-wrap');
+            const avatarIcon = document.getElementById('user-avatar-icon');
+            const avatarImg = document.getElementById('user-avatar-img');
+
+            if (person && person.is_recognized) {
+                if (person.is_locked) {
+                    statusBadge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-rose-950 text-rose-300 border border-rose-600";
+                    statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span><span>TÀI KHOẢN ĐÃ BỊ KHÓA</span>`;
+                    avatarWrap.className = "w-14 h-14 rounded-xl bg-rose-950 border-2 border-rose-500 overflow-hidden flex items-center justify-center shrink-0 shadow-lg shadow-rose-900/40";
+                    nameElem.innerText = person.name || 'Nhân viên';
+                    detailElem.innerText = `${person.code || ''} • KHÔNG ĐƯỢC MƯỢN / XÁC NHẬN`;
+
+                    if (person.avatar) {
+                        avatarImg.src = person.avatar;
+                        avatarImg.classList.remove('hidden');
+                        avatarIcon.classList.add('hidden');
+                    } else {
+                        avatarImg.classList.add('hidden');
+                        avatarIcon.classList.remove('hidden');
+                        avatarIcon.className = "fa-solid fa-user-lock text-2xl text-rose-400";
+                    }
+                    return;
+                }
+
+                const admin = isUserAdmin(person);
+                if (admin) {
+                    statusBadge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-purple-950 text-purple-300 border border-purple-600";
+                    statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-purple-400"></span><span>QUẢN TRỊ VIÊN (${person.confidence || 99}%)</span>`;
+                    avatarWrap.className = "w-14 h-14 rounded-xl bg-purple-950 border-2 border-purple-500 overflow-hidden flex items-center justify-center shrink-0 shadow-lg shadow-purple-900/40";
+                } else {
+                    statusBadge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-emerald-950 text-emerald-400 border border-emerald-700";
+                    statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>NHÂN VIÊN (${person.confidence || 98}%)</span>`;
+                    avatarWrap.className = "w-14 h-14 rounded-xl bg-emerald-950 border-2 border-emerald-500 overflow-hidden flex items-center justify-center shrink-0 shadow-lg shadow-emerald-900/30";
+                }
+
+                nameElem.innerText = person.name || 'Người dùng';
+                detailElem.innerText = `${person.code || ''} • ${person.role || (admin ? 'Quản trị' : 'Nhân viên')}`;
+
+                if (person.avatar) {
+                    avatarImg.src = person.avatar;
+                    avatarImg.classList.remove('hidden');
+                    avatarIcon.classList.add('hidden');
+                } else {
+                    avatarImg.classList.add('hidden');
+                    avatarIcon.classList.remove('hidden');
+                    avatarIcon.className = admin ? "fa-solid fa-shield-halved text-2xl text-purple-400" : "fa-solid fa-user-check text-2xl text-emerald-400";
+                }
+            } else if (person && !person.is_recognized && person.id === 'UNKNOWN') {
+                statusBadge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-amber-950 text-amber-400 border border-amber-800";
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>CHƯA XÁC THỰC</span>`;
+                nameElem.innerText = "Khuôn Mặt Chưa Đăng Ký";
+                detailElem.innerText = "Vui lòng nhập PIN hoặc bấm Đăng Ký Nhanh";
+                avatarWrap.className = "w-14 h-14 rounded-xl bg-amber-950 border-2 border-amber-600 overflow-hidden flex items-center justify-center shrink-0";
+                avatarImg.classList.add('hidden');
+                avatarIcon.classList.remove('hidden');
+                avatarIcon.className = "fa-solid fa-user-secret text-2xl text-amber-400";
+            } else {
+                statusBadge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-cyan-950 text-cyan-400 border border-cyan-800";
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span><span>ĐANG QUÉT GƯƠNG MẶT...</span>`;
+                nameElem.innerText = "Đứng trước camera";
+                detailElem.innerText = "Nhìn thẳng vào màn hình để tự động mở khóa";
+                avatarWrap.className = "w-14 h-14 rounded-xl bg-slate-800 border-2 border-slate-600 overflow-hidden flex items-center justify-center shrink-0";
+                avatarImg.classList.add('hidden');
+                avatarIcon.classList.remove('hidden');
+                avatarIcon.className = "fa-solid fa-user-shield text-2xl text-slate-500";
+            }
+        }
+
+
+        // -------------------------------------------------------------
+        // ROLE-BASED AUTHENTICATION DISPATCHER
+        // ADMIN -> Bảng Quản Trị Hệ Thống (Mở ra toàn bộ chức năng)
+        // NHÂN VIÊN -> Chỉ mở giao diện Mượn và Trả đồ
+        // -------------------------------------------------------------
+        function onUserAuthenticated(user) {
+            playSuccessChime();
+            startSessionTimer();
+
+            const topBadge = document.getElementById('role-top-badge');
+
+            if (isUserAdmin(user)) {
+                // ADMIN: Open Admin Functions
+                topBadge.className = "px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-600";
+                topBadge.innerHTML = `<i class="fa-solid fa-shield-halved mr-1"></i> ADMIN (${user.code})`;
+
+                speakVietnamese(`Xin chào Quản trị viên ${user.name}. Đã mở bảng điều khiển quản trị tủ đồ.`);
+                setupAdminHub(user);
+                showAdminHub();
+            } else {
+                // NHÂN VIÊN (USER): ONLY Borrow and Return
+                topBadge.className = "px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-700";
+                topBadge.innerHTML = `<i class="fa-solid fa-user-check mr-1"></i> NHÂN VIÊN (${user.code})`;
+
+                speakVietnamese(`Xin chào ${user.name}. Vui lòng chọn mượn hoặc trả thiết bị.`);
+                setupUserHub(user);
+                showUserHub();
+            }
+        }
+
+        function setupUserHub(user) {
+            document.getElementById('hub-user-name').innerText = user.name;
+            document.getElementById('hub-user-code').innerText = user.code;
+
+            const btnBackToAdmin = document.getElementById('btn-back-to-admin-hub');
+            const roleBadge = document.getElementById('hub-role-badge');
+
+            if (isUserAdmin(user)) {
+                btnBackToAdmin.classList.remove('hidden');
+                roleBadge.className = "px-2 py-0.5 rounded text-[11px] font-bold bg-purple-950 text-purple-300 border border-purple-700";
+                roleBadge.innerHTML = `<i class="fa-solid fa-shield-halved mr-1"></i> VAI TRÒ: QUẢN TRỊ VIÊN`;
+            } else {
+                btnBackToAdmin.classList.add('hidden');
+                roleBadge.className = "px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800";
+                roleBadge.innerHTML = `<i class="fa-solid fa-user-check mr-1"></i> VAI TRÒ: NHÂN VIÊN`;
+            }
+        }
+
+        function setupAdminHub(user) {
+            document.getElementById('admin-hub-name').innerText = user.name;
+            document.getElementById('admin-hub-code').innerText = user.code;
+        }
+
+        // Session Auto-Logout Timer
+        function startSessionTimer() {
+            clearInterval(sessionTimer);
+            sessionCountdown = isUserAdmin(currentUser) ? 60 : 45;
+            updateSessionDisplay();
+
+            sessionTimer = setInterval(() => {
+                sessionCountdown--;
+                updateSessionDisplay();
+                if (sessionCountdown <= 0) {
+                    logoutKiosk();
+                }
+            }, 1000);
+        }
+
+        function updateSessionDisplay() {
+            const sc = document.getElementById('session-countdown');
+            if (sc) sc.innerText = sessionCountdown;
+            const asc = document.getElementById('admin-session-countdown');
+            if (asc) asc.innerText = sessionCountdown;
+        }
+
+        function resetSessionCountdown() {
+            sessionCountdown = isUserAdmin(currentUser) ? 60 : 45;
+            updateSessionDisplay();
+        }
+
+        async function logoutKiosk() {
+            clearInterval(sessionTimer);
+            currentUser = null;
+            const topBadge = document.getElementById('role-top-badge');
+            if (topBadge) {
+                topBadge.className = "px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700";
+                topBadge.innerText = "CHẾ ĐỘ CHỜ (IDLE)";
+            }
+            try {
+                await fetch('/api/kiosk/logout', { method: 'POST' });
+            } catch (e) {}
+            showIdleView();
+        }
+
+
+        // -------------------------------------------------------------
+        // VIEW SWITCHING
+        // -------------------------------------------------------------
+        function hideAllViews() {
+            document.getElementById('view-idle').classList.add('hidden');
+            document.getElementById('view-user-hub').classList.add('hidden');
+            document.getElementById('view-admin-hub').classList.add('hidden');
+            document.getElementById('view-admin-slots').classList.add('hidden');
+            document.getElementById('view-admin-users').classList.add('hidden');
+            document.getElementById('view-admin-logs').classList.add('hidden');
+            document.getElementById('view-borrow').classList.add('hidden');
+            document.getElementById('view-return').classList.add('hidden');
+        }
+
+        function showIdleView() {
+            currentView = 'idle';
+            hideAllViews();
+            document.getElementById('view-idle').classList.remove('hidden');
+        }
+
+        function showUserHub(isFromAdmin = false) {
+            if (!currentUser) {
+                showIdleView();
+                return;
+            }
+            currentView = 'user-hub';
+            resetSessionCountdown();
+            hideAllViews();
+            setupUserHub(currentUser);
+            document.getElementById('view-user-hub').classList.remove('hidden');
+        }
+
+        function showAdminHub() {
+            if (!currentUser || !isUserAdmin(currentUser)) {
+                showUserHub();
+                return;
+            }
+            currentView = 'admin-hub';
+            resetSessionCountdown();
+            hideAllViews();
+            setupAdminHub(currentUser);
+            document.getElementById('view-admin-hub').classList.remove('hidden');
+        }
+
+        function returnToProperHub() {
+            if (isUserAdmin(currentUser)) {
+                showAdminHub();
+            } else {
+                showUserHub();
+            }
+        }
+
+        function showBorrowView() {
+            resetSessionCountdown();
+            currentView = 'borrow';
+            hideAllViews();
+            renderBorrowItems();
+            document.getElementById('view-borrow').classList.remove('hidden');
+            speakVietnamese("Vui lòng chọn thiết bị bạn muốn mượn.");
+        }
+
+        function showReturnView() {
+            resetSessionCountdown();
+            currentView = 'return';
+            hideAllViews();
+            renderReturnItems();
+            document.getElementById('view-return').classList.remove('hidden');
+            speakVietnamese("Chọn thiết bị bạn muốn hoàn trả vào tủ.");
+        }
+
+
+        // -------------------------------------------------------------
+        // ADMIN SPECIFIC VIEWS & ACTIONS
+        // -------------------------------------------------------------
+
+        // 1. Emergency Open All Relays
+        async function executeEmergencyOpenAll() {
+            if (!confirm('CẢNH BÁO KHẨN CẤP:\nBạn có chắc chắn muốn kích hoạt RƠ-LE MỞ BUNG ĐỒNG LOẠT TOÀN BỘ 4 NGĂN TỦ không?')) {
+                return;
+            }
+            playHazardAlarm();
+            playRelayClick();
+            speakVietnamese("Cảnh báo! Đã kích hoạt lệnh mở khẩn cấp toàn bộ các ngăn tủ!");
+
+            try {
+                const res = await fetch('/api/hardware/emergency-open-all', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ locker_id: 'HUB-A01' })
+                });
+                const data = await res.json();
+                showDoorOverlay('MỞ KHẨN CẤP TOÀN BỘ 4 NGĂN TỦ!', 'Rơ-le đã kích hoạt mở toàn bộ các ngăn tủ. Vui lòng kiểm kê và bảo quản tài sản an toàn.');
+                fetchKioskStatus();
+            } catch (err) {
+                alert('Lỗi kích hoạt Rơ-le mở khẩn cấp!');
+            }
+        }
+
+        // 2. Admin Slots Controller
+        async function showAdminSlotsView() {
+            if (!isUserAdmin(currentUser)) return;
+            resetSessionCountdown();
+            currentView = 'admin-slots';
+            hideAllViews();
+            document.getElementById('view-admin-slots').classList.remove('hidden');
+            loadAdminSlots();
+        }
+
+        async function loadAdminSlots() {
+            const grid = document.getElementById('admin-slots-grid');
+            grid.innerHTML = '<div class="col-span-2 text-center py-10 text-slate-400">Đang đọc trạng thái phần cứng...</div>';
+
+            try {
+                const res = await fetch('/api/admin/lockers/HUB-A01/slots');
+                const data = await res.json();
+                const slots = data.slots || [];
+                grid.innerHTML = '';
+
+                slots.forEach(s => {
+                    const card = document.createElement('div');
+                    card.className = "bg-slate-900 border-2 border-slate-700 rounded-2xl p-4 flex flex-col justify-between shadow-lg";
+
+                    const isDoorOpen = s.is_door_open === 1;
+                    const doorBadge = isDoorOpen
+                        ? '<span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-rose-950 text-rose-400 border border-rose-800 animate-pulse">CỬA ĐANG MỞ</span>'
+                        : '<span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">CỬA ĐÃ ĐÓNG</span>';
+
+                    const assetTitle = s.asset_name || '<span class="text-slate-500 italic">Ngăn đang trống</span>';
+
+                    card.innerHTML = `
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-black bg-cyan-950 text-cyan-400 border border-cyan-700">NGĂN 0${s.slot_number}</span>
+                                ${doorBadge}
+                            </div>
+                            <div class="text-sm font-black text-white mt-1">${assetTitle}</div>
+                            <div class="text-xs text-slate-400 mt-1 flex items-center gap-2">
+                                <i class="fa-solid fa-microchip text-slate-500"></i>
+                                <span>Cảm biến: ${s.has_sensor ? 'Hoạt động (IR)' : 'Không có'}</span>
+                                <span class="px-1.5 py-0.2 rounded text-[10px] bg-slate-800 text-slate-400">${s.status}</span>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 flex gap-2">
+                            <button onclick="toggleSlotDoorDirect('${s.id}', ${s.slot_number})" class="btn-touch h-12 flex-1 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 border border-cyan-400 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow">
+                                <i class="fa-solid fa-lock-open"></i>
+                                <span>BẬT MỞ RƠ-LE</span>
+                            </button>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+
+            } catch (err) {
+                grid.innerHTML = '<div class="col-span-2 text-center py-6 text-rose-400">Không thể tải dữ liệu ngăn tủ!</div>';
+            }
+        }
+
+        async function toggleSlotDoorDirect(slotId, slotNum) {
+            playRelayClick();
+            speakVietnamese(`Đã kích hoạt mở rơ-le ngăn số ${slotNum}.`);
+
+            try {
+                await fetch(`/api/hardware/slots/${slotId}/toggle-door`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ is_open: true })
+                });
+                showDoorOverlay(`CỬA NGĂN SỐ 0${slotNum} ĐÃ MỞ!`, `Quản trị viên đã kích hoạt mở Rơ-le ngăn số 0${slotNum}.`);
+                loadAdminSlots();
+            } catch (e) {
+                alert('Lỗi kích hoạt Rơ-le!');
+            }
+        }
+
+        // 3. Admin Users & FaceID Manager
+        async function showAdminUsersView() {
+            if (!isUserAdmin(currentUser)) return;
+            resetSessionCountdown();
+            currentView = 'admin-users';
+            hideAllViews();
+            document.getElementById('view-admin-users').classList.remove('hidden');
+            loadAdminUsers();
+        }
+
+        async function loadAdminUsers() {
+            const list = document.getElementById('admin-users-list');
+            list.innerHTML = '<div class="text-center py-8 text-slate-400">Đang tải danh sách nhân sự...</div>';
+
+            try {
+                const res = await fetch('/api/admin/users');
+                const data = await res.json();
+                const users = data.users || [];
+                list.innerHTML = '';
+
+                users.forEach(u => {
+                    const row = document.createElement('div');
+                    row.className = "bg-slate-900 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between text-xs";
+
+                    const isLocked = u.status === 'LOCKED';
+                    const statusBadge = isLocked
+                        ? '<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-950 text-rose-400 border border-rose-800">ĐÃ KHÓA</span>'
+                        : '<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">HOẠT ĐỘNG</span>';
+
+                    const roleBadge = u.role_code === 'ADMIN' || u.role_code === 'SUB_ADMIN'
+                        ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-950 text-purple-300 border border-purple-700">ADMIN</span>'
+                        : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-950 text-cyan-300 border border-cyan-700">NHÂN VIÊN</span>';
+
+                    const faceText = u.face_samples_count > 0
+                        ? '<span class="text-emerald-400"><i class="fa-solid fa-check"></i> Đã có FaceID</span>'
+                        : '<span class="text-amber-400"><i class="fa-solid fa-circle-exclamation"></i> Chưa có FaceID</span>';
+
+                    const isSelfOrFixed = u.employee_code === 'ADMIN-01' || u.employee_code === 'ADMIN-02' || (currentUser && currentUser.id === u.id);
+
+                    row.innerHTML = `
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-slate-300 overflow-hidden">
+                                ${u.avatar ? `<img src="${u.avatar}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-user"></i>`}
+                            </div>
+                            <div>
+                                <div class="font-bold text-white flex items-center gap-2">
+                                    <span>${u.full_name}</span>
+                                    <span class="font-mono text-cyan-400">(${u.employee_code})</span>
+                                    ${roleBadge}
+                                    ${statusBadge}
+                                </div>
+                                <div class="text-[11px] text-slate-400 mt-0.5 flex items-center gap-3">
+                                    <span>${u.department || 'Nhân sự'}</span>
+                                    <span>•</span>
+                                    <span>${faceText}</span>
+                                    <span>•</span>
+                                    <span>Đang mượn: <strong>${u.active_borrows_count || 0}</strong></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            ${!isSelfOrFixed ? `
+                                <button onclick="toggleUserLockDirect('${u.id}', '${u.full_name.replace(/'/g, "\\'")}')" class="btn-touch px-3 py-2 rounded-lg ${isLocked ? 'bg-emerald-900/60 hover:bg-emerald-800 text-emerald-300 border border-emerald-600' : 'bg-rose-950/60 hover:bg-rose-900 text-rose-300 border border-rose-700'} font-bold text-[11px]">
+                                    <i class="fa-solid ${isLocked ? 'fa-unlock' : 'fa-lock'}"></i>
+                                    ${isLocked ? 'Mở Khóa' : 'Khóa'}
+                                </button>
+                            ` : ''}
+                            <button onclick="prefillEnrollUser('${u.employee_code}', '${u.full_name.replace(/'/g, "\\'")}', '${(u.department || '').replace(/'/g, "\\'")}')" class="btn-touch px-3 py-2 rounded-lg bg-purple-900/60 hover:bg-purple-800 text-purple-200 border border-purple-600 font-bold text-[11px]">
+                                <i class="fa-solid fa-camera"></i> Gán FaceID
+                            </button>
+                        </div>
+                    `;
+                    list.appendChild(row);
+                });
+
+            } catch (err) {
+                list.innerHTML = '<div class="text-center py-6 text-rose-400">Không thể tải danh sách nhân sự!</div>';
+            }
+        }
+
+        async function toggleUserLockDirect(userId, userName) {
+            try {
+                const res = await fetch(`/api/admin/users/${userId}/toggle-lock`, { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok) {
+                    showKioskToast('LỖI KHÓA/MỞ KHÓA', data.detail || 'Không thể đổi trạng thái khóa!', 'danger');
+                    return;
+                }
+                const newStatus = data.new_status || (data.data ? data.data.status : '');
+                if (newStatus === 'LOCKED') {
+                    playHazardAlarm();
+                    showKioskToast(
+                        'ĐÃ KHÓA TÀI KHOẢN THÀNH CÔNG',
+                        `Đã KHÓA tài khoản "${userName}". Nhân viên này sẽ KHÔNG THỂ MƯỢN thiết bị hay XÁC NHẬN trên hệ thống nữa!`,
+                        'danger'
+                    );
+                    speakVietnamese(`Đã khóa tài khoản nhân viên ${userName}. Nhân viên này không thể mượn thiết bị hay xác nhận nữa.`);
+                } else {
+                    playSuccessChime();
+                    showKioskToast(
+                        'ĐÃ MỞ KHÓA TÀI KHOẢN THÀNH CÔNG',
+                        `Đã MỞ KHÓA tài khoản "${userName}". Nhân viên hiện có thể mượn và xác nhận bình thường!`,
+                        'success'
+                    );
+                    speakVietnamese(`Đã mở khóa tài khoản cho nhân viên ${userName}.`);
+                }
+                loadAdminUsers();
+            } catch (e) {
+                showKioskToast('LỖI KẾT NỐI', 'Không thể kết nối đến máy chủ Kiosk!', 'danger');
+            }
+        }
+
+        function prefillEnrollUser(code, name, dept) {
+            document.getElementById('enroll-code').value = code;
+            document.getElementById('enroll-name').value = name;
+            document.getElementById('enroll-dept').value = dept || 'Phòng Kỹ Thuật';
+            openQuickEnrollModal();
+        }
+
+        // 4. Admin System Logs
+        async function showAdminLogsView() {
+            if (!isUserAdmin(currentUser)) return;
+            resetSessionCountdown();
+            currentView = 'admin-logs';
+            hideAllViews();
+            document.getElementById('view-admin-logs').classList.remove('hidden');
+            loadAdminLogs();
+        }
+
+        async function loadAdminLogs() {
+            const list = document.getElementById('admin-logs-list');
+            list.innerHTML = '<div class="text-center py-8 text-slate-400 font-sans">Đang đọc nhật ký hệ thống...</div>';
+
+            try {
+                const res = await fetch('/api/admin/system-logs?limit=50');
+                const data = await res.json();
+                const logs = data.system_logs || [];
+                list.innerHTML = '';
+
+                if (logs.length === 0) {
+                    list.innerHTML = '<div class="text-center py-8 text-slate-500 font-sans">Chưa có nhật ký nào.</div>';
+                    return;
+                }
+
+                logs.forEach(l => {
+                    const row = document.createElement('div');
+                    row.className = "bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between";
+
+                    let badge = '<span class="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300">LOG</span>';
+                    if (l.log_type === 'DOOR_OPEN') {
+                        badge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">DOOR_OPEN</span>';
+                    } else if (l.log_type === 'LOGIN') {
+                        badge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">LOGIN</span>';
+                    } else if (l.log_type === 'ADMIN_ACTION') {
+                        badge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-950 text-purple-400 border border-purple-800">ADMIN</span>';
+                    } else if (l.log_type === 'ERROR') {
+                        badge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-950 text-rose-400 border border-rose-800">ERROR</span>';
+                    }
+
+                    const detailsStr = typeof l.details === 'object' ? JSON.stringify(l.details) : (l.details || '');
+
+                    row.innerHTML = `
+                        <div class="flex items-center gap-2 flex-1 min-w-0 pr-2">
+                            ${badge}
+                            <span class="text-slate-300 truncate">${detailsStr}</span>
+                        </div>
+                        <span class="text-slate-500 text-[11px] shrink-0">${l.created_at || ''}</span>
+                    `;
+                    list.appendChild(row);
+                });
+
+            } catch (err) {
+                list.innerHTML = '<div class="text-center py-6 text-rose-400 font-sans">Không thể tải nhật ký!</div>';
+            }
+        }
+
+
+        // -------------------------------------------------------------
+        // RENDER DIGITAL TWIN LOCKER GRID: BORROW & RETURN
+        // -------------------------------------------------------------
+        function renderBorrowItems() {
+            const grid = document.getElementById('borrow-items-grid');
+            grid.innerHTML = '';
+
+            if (!availableAssets || availableAssets.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-2 text-center py-12 bg-slate-900/60 rounded-2xl border border-slate-700">
+                        <i class="fa-solid fa-box-open text-4xl text-slate-500 mb-2"></i>
+                        <div class="text-base font-bold text-white">Hiện không có thiết bị nào rảnh trong tủ!</div>
+                        <div class="text-xs text-slate-400 mt-1">Tất cả thiết bị đều đang được nhân viên khác mượn sử dụng.</div>
+                    </div>
+                `;
+                return;
+            }
+
+            availableAssets.forEach(asset => {
+                const card = document.createElement('div');
+                card.className = "bg-slate-900 border-2 border-slate-700/80 hover:border-cyan-400 rounded-2xl p-4 flex flex-col justify-between shadow-lg";
+                
+                const slotNum = asset.slot_number || 'X';
+                const assetName = asset.asset_name || 'Thiết bị';
+                const category = asset.category || 'Vật tư';
+                const img = asset.image_url || 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=200';
+
+                card.innerHTML = `
+                    <div class="flex items-start gap-3">
+                        <img src="${img}" class="w-16 h-16 rounded-xl object-cover border border-slate-700 shrink-0" alt="${assetName}">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="px-2 py-0.5 rounded text-xs font-mono font-black bg-amber-500 text-slate-950">NGĂN 0${slotNum}</span>
+                                <span class="text-[11px] text-slate-400 font-mono">${category}</span>
+                            </div>
+                            <div class="text-sm font-bold text-white leading-tight line-clamp-2">${assetName}</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">${asset.condition_note || 'Tình trạng tốt'}</div>
+                        </div>
+                    </div>
+
+                    <button onclick="executeBorrow('${asset.id}', '${slotNum}', '${assetName.replace(/'/g, "\\'")}')" class="btn-touch h-14 mt-3 w-full rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 border border-emerald-400/50 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30">
+                        <i class="fa-solid fa-lock-open text-base"></i>
+                        <span>MỞ CỬA LẤY ĐỒ [NGĂN 0${slotNum}]</span>
+                    </button>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        async function executeBorrow(assetId, slotNum, assetName) {
+            if (!currentUser) return;
+            resetSessionCountdown();
+
+            try {
+                const res = await fetch('/api/kiosk/borrow', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        user_id: currentUser.id,
+                        asset_id: assetId,
+                        hours: 24
+                    })
+                });
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    if (res.status === 403 || (err.detail && err.detail.includes('KHÓA'))) {
+                        showLockedAccountModal(currentUser ? currentUser.name : '', currentUser ? currentUser.code : '', true);
+                        logoutKiosk();
+                        return;
+                    }
+                    showKioskToast('LỖI MƯỢN THIẾT BỊ', err.detail || 'Không thể mượn thiết bị!', 'danger');
+                    return;
+                }
+
+                playRelayClick();
+                speakVietnamese(`Cửa ngăn số ${slotNum} đã mở. Vui lòng lấy ${assetName} và đóng chặt cửa tủ.`);
+                showDoorOverlay(`CỬA NGĂN SỐ 0${slotNum} ĐÃ MỞ!`, `Rơ-le đã kích hoạt mở ngăn tủ. Vui lòng lấy "${assetName}" và ấn đóng cửa tủ.`);
+                fetchKioskStatus();
+
+            } catch (err) {
+                alert('Lỗi kết nối máy chủ Kiosk!');
+            }
+        }
+
+        function renderReturnItems() {
+            const list = document.getElementById('return-items-list');
+            list.innerHTML = '';
+
+            if (!activeBorrows || activeBorrows.length === 0) {
+                list.innerHTML = `
+                    <div class="text-center py-12 bg-slate-900/60 rounded-2xl border border-slate-700">
+                        <i class="fa-solid fa-check-circle text-4xl text-emerald-400 mb-2"></i>
+                        <div class="text-base font-bold text-white">Bạn hiện không mượn thiết bị nào!</div>
+                        <div class="text-xs text-slate-400 mt-1">Không có món đồ nào cần hoàn trả lúc này.</div>
+                    </div>
+                `;
+                return;
+            }
+
+            activeBorrows.forEach(b => {
+                const card = document.createElement('div');
+                card.className = "bg-slate-900 border-2 border-slate-700/80 hover:border-blue-400 rounded-2xl p-4 flex items-center justify-between shadow-lg";
+
+                const assetName = b.asset_name || 'Thiết bị';
+                const trxId = b.transaction_id || b.id;
+
+                card.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-14 h-14 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center text-2xl border border-blue-500/40 shrink-0">
+                            <i class="fa-solid fa-laptop-code"></i>
+                        </div>
+                        <div>
+                            <div class="text-sm font-bold text-white">${assetName}</div>
+                            <div class="text-xs text-slate-400 font-mono">Mã GD: ${b.transaction_code || trxId}</div>
+                            <div class="text-[11px] text-cyan-400">Đã mượn lúc: ${b.borrow_time || 'Gần đây'}</div>
+                        </div>
+                    </div>
+
+                    <button onclick="executeReturn('${trxId}', '${assetName.replace(/'/g, "\\'")}')" class="btn-touch h-14 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 border border-blue-400 text-white font-black text-sm flex items-center gap-2 shadow-lg shadow-blue-900/30 shrink-0">
+                        <i class="fa-solid fa-arrow-down-to-bracket text-base"></i>
+                        <span>TRẢ VÀO NGĂN TỦ ➔</span>
+                    </button>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        async function executeReturn(trxId, assetName) {
+            resetSessionCountdown();
+
+            try {
+                const res = await fetch('/api/kiosk/return', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ transaction_id: trxId })
+                });
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    if (res.status === 403 || (err.detail && err.detail.includes('KHÓA'))) {
+                        showLockedAccountModal(currentUser ? currentUser.name : '', currentUser ? currentUser.code : '', true);
+                        logoutKiosk();
+                        return;
+                    }
+                    showKioskToast('LỖI TRẢ THIẾT BỊ', err.detail || 'Không thể hoàn trả thiết bị!', 'danger');
+                    return;
+                }
+
+                const data = await res.json();
+                const slotNum = data.data ? data.data.slot_number : '1';
+
+                playRelayClick();
+                speakVietnamese(`Cửa ngăn số ${slotNum} đã mở. Vui lòng cất ${assetName} vào ngăn và đóng chặt cửa tủ.`);
+                showDoorOverlay(`CỬA NGĂN SỐ 0${slotNum} ĐÃ MỞ ĐỂ TRẢ!`, `Vui lòng đặt "${assetName}" vào ngăn số 0${slotNum} và đóng chặt cửa tủ.`);
+                fetchKioskStatus();
+
+            } catch (err) {
+                alert('Lỗi kết nối máy chủ Kiosk!');
+            }
+        }
+
+
+        // -------------------------------------------------------------
+        // FULLSCREEN OVERLAY: RELAY DOOR OPENED
+        // -------------------------------------------------------------
+        let doorOverlayTimer = null;
+
+        function showDoorOverlay(title, subtitle) {
+            document.getElementById('door-popup-title').innerText = title;
+            document.getElementById('door-popup-sub').innerText = subtitle;
+            const overlay = document.getElementById('overlay-door-open');
+            const pBar = document.getElementById('door-progress-bar');
+            overlay.classList.remove('hidden');
+
+            pBar.style.width = '100%';
+            clearInterval(doorOverlayTimer);
+
+            const startTs = Date.now();
+            const duration = 5000;
+
+            doorOverlayTimer = setInterval(() => {
+                const elapsed = Date.now() - startTs;
+                const pct = Math.max(0, 100 - (elapsed / duration * 100));
+                pBar.style.width = pct + '%';
+                if (elapsed >= duration) {
+                    clearInterval(doorOverlayTimer);
+                    closeDoorOverlay();
+                }
+            }, 50);
+        }
+
+        function closeDoorOverlay() {
+            clearInterval(doorOverlayTimer);
+            document.getElementById('overlay-door-open').classList.add('hidden');
+            returnToProperHub();
+        }
+
+
+        // -------------------------------------------------------------
+        // FEATURE: CHỤP ĐỂ NHẬN DIỆN KHUÔN MẶT (CAMERA RECOGNITION TRIGGER)
+        // -------------------------------------------------------------
+        let isCapturingFace = false;
+
+        async function triggerKioskCaptureRecognize() {
+            if (isCapturingFace) return;
+            isCapturingFace = true;
+            playKeyClick();
+
+            const btn = document.getElementById('btn-kiosk-snap-recognize');
+            const icon = document.getElementById('btn-kiosk-snap-icon');
+            const text = document.getElementById('btn-kiosk-snap-text');
+            const laser = document.getElementById('scanner-laser');
+
+            // Visual feedback: scan pulse & button loading
+            btn.classList.add('opacity-80', 'scale-[0.98]');
+            if (icon) icon.className = 'fa-solid fa-spinner fa-spin text-xl';
+            if (text) text.innerText = 'ĐANG CHỤP & PHÂN TÍCH AI...';
+            if (laser) {
+                laser.style.animationDuration = '0.5s';
+                laser.style.background = 'rgba(255, 255, 255, 0.8)';
+            }
+
+            try {
+                const res = await fetch('/api/camera/capture-recognize', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+
+                const data = await res.json();
+
+                if (!res.ok) {
+                    showKioskToast('LỖI CAMERA', data.detail || 'Không thể ghi hình từ camera!', 'danger');
+                    return;
+                }
+
+                if (data.status === 'no_face') {
+                    showKioskToast('CHƯA THẤY KHUÔN MẶT', data.message, 'warning');
+                    speakVietnamese('Vui lòng đứng thẳng, nhìn vào camera và thử lại.');
+                    return;
+                }
+
+                if (data.status === 'locked') {
+                    showLockedAccountModal(data.user.name, data.user.code, true);
+                    return;
+                }
+
+                if (data.status === 'recognized') {
+                    // Update camera card with captured photo
+                    const avatarImg = document.getElementById('user-avatar-img');
+                    const avatarIcon = document.getElementById('user-avatar-icon');
+                    if (data.crop_image && avatarImg) {
+                        avatarImg.src = data.crop_image;
+                        avatarImg.classList.remove('hidden');
+                        if (avatarIcon) avatarIcon.classList.add('hidden');
+                    }
+
+                    showKioskToast('NHẬN DIỆN THÀNH CÔNG', `${data.user.name} (${data.score}% khớp)`, 'success');
+                    speakVietnamese(`Xin chào ${data.user.name}. Nhận diện thành công!`);
+
+                    currentUser = data.user;
+                    onUserAuthenticated(currentUser);
+                    fetchKioskStatus();
+                    return;
+                }
+
+                if (data.status === 'unknown') {
+                    // Open the unknown face modal to allow 1-click assign or quick enroll
+                    openUnknownFaceModal(data);
+                    speakVietnamese('Khuôn mặt chưa có trong hệ thống.');
+                    return;
+                }
+
+            } catch (err) {
+                console.error("Capture recognize error:", err);
+                showKioskToast('LỖI KẾT NỐI', 'Không thể kết nối đến máy chủ nhận diện!', 'danger');
+            } finally {
+                isCapturingFace = false;
+                btn.classList.remove('opacity-80', 'scale-[0.98]');
+                if (icon) icon.className = 'fa-solid fa-camera text-xl animate-pulse';
+                if (text) text.innerText = 'CHỤP ĐỂ NHẬN DIỆN KHUÔN MẶT';
+                if (laser) {
+                    laser.style.animationDuration = '2s';
+                    laser.style.background = '';
+                }
+            }
+        }
+
+        function openUnknownFaceModal(data) {
+            const modal = document.getElementById('modal-kiosk-unknown-face');
+            if (!modal) return;
+
+            const previewImg = document.getElementById('snap-preview-crop');
+            if (previewImg && data.crop_image) {
+                previewImg.src = data.crop_image;
+            }
+
+            const resultText = document.getElementById('snap-result-text');
+            if (resultText) {
+                resultText.innerText = data.message || 'Khuôn mặt chưa được đăng ký trong hệ thống.';
+            }
+
+            const selectEl = document.getElementById('snap-assign-select');
+            const assignSection = document.getElementById('snap-assign-section');
+            if (selectEl) {
+                selectEl.innerHTML = '';
+                const accounts = data.unregistered_accounts || [];
+                if (accounts.length > 0) {
+                    accounts.forEach(acc => {
+                        const opt = document.createElement('option');
+                        opt.value = acc.id;
+                        opt.innerText = `${acc.name} (${acc.code} - ${acc.role})`;
+                        selectEl.appendChild(opt);
+                    });
+                    if (assignSection) assignSection.classList.remove('hidden');
+                } else {
+                    if (assignSection) assignSection.classList.add('hidden');
+                }
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeUnknownFaceModal() {
+            const modal = document.getElementById('modal-kiosk-unknown-face');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function submitAssignCapturedFace() {
+            const selectEl = document.getElementById('snap-assign-select');
+            if (!selectEl || !selectEl.value) {
+                showKioskToast('THIẾU THÔNG TIN', 'Vui lòng chọn tài khoản cần gán!', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('btn-snap-assign');
+            btn.disabled = true;
+            btn.innerText = 'ĐANG GÁN...';
+
+            try {
+                const res = await fetch('/api/camera/assign-captured-face', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: selectEl.value })
+                });
+
+                const data = await res.json();
+                if (!res.ok) {
+                    showKioskToast('LỖI GÁN FACEID', data.detail || 'Không thể gán khuôn mặt!', 'danger');
+                    return;
+                }
+
+                closeUnknownFaceModal();
+                showKioskToast('GÁN FACEID THÀNH CÔNG', data.message, 'success');
+                speakVietnamese('Đã gán FaceID thành công. Đang tự động nhận diện lại.');
+
+                // Auto re-trigger capture to log the user in immediately!
+                setTimeout(() => {
+                    triggerKioskCaptureRecognize();
+                }, 800);
+
+            } catch (e) {
+                showKioskToast('LỖI KẾT NỐI', 'Không thể kết nối đến máy chủ!', 'danger');
+            } finally {
+                btn.disabled = false;
+                btn.innerText = 'GÁN NGAY';
+            }
+        }
+
+        function openQuickEnrollFromSnap() {
+            const previewCrop = document.getElementById('snap-preview-crop');
+            const cropSrc = (previewCrop && previewCrop.src && !previewCrop.src.endsWith('/')) ? previewCrop.src : null;
+            closeUnknownFaceModal();
+            openQuickEnrollModal(cropSrc);
+        }
+
+
+        // -------------------------------------------------------------
+        // MODAL 1: GIANT TOUCH NUMPAD CONTROLS
+        // -------------------------------------------------------------
+        function openNumpadModal() {
+            numpadClear();
+            document.getElementById('modal-numpad').classList.remove('hidden');
+            document.getElementById('numpad-error').innerText = '';
+        }
+
+        function closeNumpadModal() {
+            document.getElementById('modal-numpad').classList.add('hidden');
+        }
+
+        function quickFillNumpad(code) {
+            playKeyClick();
+            numpadCode = code;
+            document.getElementById('numpad-input').value = numpadCode;
+            document.getElementById('numpad-error').innerText = '';
+        }
+
+        function numpadPress(char) {
+            playKeyClick();
+            if (numpadCode.length < 12) {
+                numpadCode += char;
+                document.getElementById('numpad-input').value = numpadCode;
+                document.getElementById('numpad-error').innerText = '';
+            }
+        }
+
+        function numpadBackspace() {
+            playKeyClick();
+            numpadCode = numpadCode.slice(0, -1);
+            document.getElementById('numpad-input').value = numpadCode;
+            document.getElementById('numpad-error').innerText = '';
+        }
+
+        function numpadClear() {
+            playKeyClick();
+            numpadCode = '';
+            document.getElementById('numpad-input').value = '';
+            document.getElementById('numpad-error').innerText = '';
+        }
+
+        async function numpadSubmit() {
+            const inputVal = numpadCode.trim();
+            if (!inputVal) {
+                document.getElementById('numpad-error').innerText = 'Vui lòng nhập Mã nhân viên hoặc PIN!';
+                return;
+            }
+
+            const btn = document.getElementById('btn-numpad-submit');
+            btn.disabled = true;
+            btn.innerText = 'ĐANG XÁC THỰC...';
+
+            try {
+                const res = await fetch('/api/kiosk/quick-login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: inputVal })
+                });
+
+                const data = await res.json();
+                if (!res.ok) {
+                    btn.disabled = false;
+                    btn.innerText = 'XÁC NHẬN';
+                    if (res.status === 403 || (data.detail && data.detail.includes('KHÓA'))) {
+                        closeNumpadModal();
+                        showLockedAccountModal(data.user_name || inputVal, data.employee_code || inputVal, true);
+                        return;
+                    }
+                    document.getElementById('numpad-error').innerText = data.detail || 'Mã không đúng!';
+                    return;
+                }
+
+                closeNumpadModal();
+                btn.disabled = false;
+                btn.innerText = 'XÁC NHẬN';
+
+                currentUser = data.user;
+                onUserAuthenticated(currentUser);
+                fetchKioskStatus();
+
+            } catch (e) {
+                document.getElementById('numpad-error').innerText = 'Lỗi kết nối máy chủ!';
+                btn.disabled = false;
+                btn.innerText = 'XÁC NHẬN';
+            }
+        }
+
+
+        // -------------------------------------------------------------
+        // MODAL 2: QUICK ENROLL CONTROLS WITH LIVE CAMERA & VERIFICATION
+        // -------------------------------------------------------------
+        let enrollCapturedImage = null;
+        let enrollStatusPollInterval = null;
+        let enrollCountdownActive = false;
+
+        function openQuickEnrollModal(initialCrop = null) {
+            const modal = document.getElementById('modal-quick-enroll');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            const msgEl = document.getElementById('enroll-msg');
+            if (msgEl) msgEl.innerText = '';
+
+            const camFeed = document.getElementById('enroll-cam-feed');
+            if (camFeed) {
+                camFeed.src = '/video_feed?t=' + Date.now();
+            }
+
+            if (initialCrop) {
+                setEnrollCapturedState(initialCrop);
+            } else {
+                retakeEnrollPhoto();
+            }
+
+            if (enrollStatusPollInterval) clearInterval(enrollStatusPollInterval);
+            enrollStatusPollInterval = setInterval(checkEnrollFacePresence, 500);
+            checkEnrollFacePresence();
+        }
+
+        function closeQuickEnrollModal() {
+            const modal = document.getElementById('modal-quick-enroll');
+            if (modal) modal.classList.add('hidden');
+            
+            const camFeed = document.getElementById('enroll-cam-feed');
+            if (camFeed) camFeed.src = '';
+
+            if (enrollStatusPollInterval) {
+                clearInterval(enrollStatusPollInterval);
+                enrollStatusPollInterval = null;
+            }
+            enrollCountdownActive = false;
+        }
+
+        function checkEnrollFacePresence() {
+            if (enrollCapturedImage) return; // Already frozen on captured preview
+            const badge = document.getElementById('enroll-cam-status-badge');
+            const dot = document.getElementById('enroll-cam-status-dot');
+            const text = document.getElementById('enroll-cam-status-text');
+            if (!badge || !dot || !text) return;
+
+            const isDetected = window.lastKioskFaceDetected || false;
+            if (isDetected) {
+                badge.className = 'absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-900/90 border border-emerald-500 text-[10px] font-mono font-bold text-emerald-400 flex items-center gap-1.5 shadow backdrop-blur-sm pointer-events-none';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+                text.innerText = 'ĐÃ PHÁT HIỆN MẶT - SẴN SÀNG';
+            } else {
+                badge.className = 'absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-900/90 border border-amber-500/50 text-[10px] font-mono font-bold text-amber-300 flex items-center gap-1.5 shadow backdrop-blur-sm pointer-events-none';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+                text.innerText = 'ĐANG QUÉT TÌM KHUÔN MẶT...';
+            }
+        }
+
+        function setEnrollCapturedState(cropImage) {
+            enrollCapturedImage = cropImage;
+            const previewWrap = document.getElementById('enroll-snap-preview-wrap');
+            const previewImg = document.getElementById('enroll-snap-preview-img');
+            const btnSubmit = document.getElementById('btn-submit-enroll');
+            const btnSubmitText = document.getElementById('btn-submit-enroll-text');
+            const verifyTitle = document.getElementById('enroll-verify-title');
+            const verifyDesc = document.getElementById('enroll-verify-desc');
+            const statusBadge = document.getElementById('enroll-cam-status-badge');
+            const statusText = document.getElementById('enroll-cam-status-text');
+            const statusDot = document.getElementById('enroll-cam-status-dot');
+
+            if (previewWrap && previewImg) {
+                previewImg.src = cropImage;
+                previewWrap.classList.remove('hidden');
+            }
+
+            if (btnSubmit) {
+                btnSubmit.className = 'btn-touch w-full h-16 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 hover:from-emerald-500 hover:to-teal-500 border border-emerald-400 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-emerald-900/40 transition';
+            }
+            if (btnSubmitText) {
+                btnSubmitText.innerHTML = '<i class="fa-solid fa-check-double mr-1"></i> XÁC NHẬN & LƯU FACEID NGAY';
+            }
+
+            if (verifyTitle) verifyTitle.innerText = 'Đã Chụp Ảnh Xác Nhận';
+            if (verifyDesc) verifyDesc.innerText = 'Ảnh chụp đã được hiển thị trên camera. Kiểm tra thông tin nhân viên và bấm Xác nhận để hoàn tất!';
+
+            if (statusBadge && statusText && statusDot) {
+                statusBadge.className = 'absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-emerald-950/90 border border-emerald-500 text-[10px] font-mono font-bold text-emerald-300 flex items-center gap-1.5 shadow backdrop-blur-sm pointer-events-none';
+                statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                statusText.innerText = 'ĐÃ CHỤP XÁC NHẬN';
+            }
+        }
+
+        async function snapEnrollPhoto() {
+            const flash = document.getElementById('enroll-cam-flash');
+            if (flash) {
+                flash.style.opacity = '1';
+                setTimeout(() => { flash.style.opacity = '0'; }, 200);
+            }
+            playKeyClick();
+
+            const msgEl = document.getElementById('enroll-msg');
+            msgEl.className = 'text-xs text-center font-bold mt-2 text-cyan-400';
+            msgEl.innerText = 'Đang chụp ảnh từ camera...';
+
+            try {
+                const res = await fetch('/api/kiosk/snap-face', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+
+                const data = await res.json();
+                if (!res.ok || data.status === 'no_face' || !data.detected) {
+                    msgEl.className = 'text-xs text-center font-bold mt-2 text-amber-400';
+                    msgEl.innerText = data.message || 'Chưa nhận thấy khuôn mặt trước camera! Vui lòng đứng chính diện và chụp lại.';
+                    speakVietnamese('Vui lòng đứng chính diện camera và chụp lại.');
+                    return;
+                }
+
+                // Success snapshot
+                setEnrollCapturedState(data.crop_image || data.snapshot_image);
+                msgEl.className = 'text-xs text-center font-bold mt-2 text-emerald-400';
+                msgEl.innerText = 'Đã chụp ảnh khuôn mặt thành công! Bấm Xác nhận để lưu FaceID.';
+                speakVietnamese('Đã chụp ảnh thành công. Hãy bấm xác nhận để lưu FaceID.');
+
+            } catch (err) {
+                console.error("Snap error:", err);
+                msgEl.className = 'text-xs text-center font-bold mt-2 text-rose-400';
+                msgEl.innerText = 'Lỗi kết nối chụp ảnh từ camera!';
+            }
+        }
+
+        function retakeEnrollPhoto() {
+            enrollCapturedImage = null;
+            const previewWrap = document.getElementById('enroll-snap-preview-wrap');
+            if (previewWrap) previewWrap.classList.add('hidden');
+
+            const camFeed = document.getElementById('enroll-cam-feed');
+            if (camFeed) camFeed.src = '/video_feed?t=' + Date.now();
+
+            const btnSubmit = document.getElementById('btn-submit-enroll');
+            const btnSubmitText = document.getElementById('btn-submit-enroll-text');
+            const verifyTitle = document.getElementById('enroll-verify-title');
+            const verifyDesc = document.getElementById('enroll-verify-desc');
+
+            if (btnSubmit) {
+                btnSubmit.className = 'btn-touch w-full h-16 rounded-2xl bg-gradient-to-r from-purple-600 via-pink-600 to-purple-600 hover:from-purple-500 hover:to-pink-500 border border-purple-400 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-purple-900/40 transition';
+            }
+            if (btnSubmitText) {
+                btnSubmitText.innerHTML = '<i class="fa-solid fa-camera mr-1"></i> CHỤP VÀ GÁN KHUÔN MẶT NGAY (3s)';
+            }
+
+            if (verifyTitle) verifyTitle.innerText = 'Chế độ Camera Trực Tiếp';
+            if (verifyDesc) verifyDesc.innerText = 'Đứng thẳng trước camera, nhìn thẳng vào tâm khung và bấm chụp ảnh xác nhận.';
+
+            const msgEl = document.getElementById('enroll-msg');
+            if (msgEl) msgEl.innerText = '';
+            checkEnrollFacePresence();
+        }
+
+        async function submitQuickEnroll() {
+            const code = document.getElementById('enroll-code').value.trim();
+            const name = document.getElementById('enroll-name').value.trim();
+            const dept = document.getElementById('enroll-dept').value.trim();
+            const msgEl = document.getElementById('enroll-msg');
+
+            if (!code || !name) {
+                msgEl.className = 'text-xs text-center font-bold mt-2 text-rose-400';
+                msgEl.innerText = 'Vui lòng nhập đầy đủ Mã và Tên nhân viên!';
+                speakVietnamese('Vui lòng nhập đầy đủ mã và tên nhân viên.');
+                return;
+            }
+
+            const btn = document.getElementById('btn-submit-enroll');
+
+            // If not snapped yet, run quick 3s countdown & snap first
+            if (!enrollCapturedImage) {
+                if (enrollCountdownActive) return;
+                enrollCountdownActive = true;
+                const overlay = document.getElementById('enroll-countdown-overlay');
+                const numEl = document.getElementById('enroll-countdown-num');
+
+                if (overlay && numEl) {
+                    overlay.classList.remove('hidden');
+                    for (let i = 3; i >= 1; i--) {
+                        numEl.innerText = i;
+                        speakVietnamese(String(i));
+                        await new Promise(r => setTimeout(r, 700));
+                    }
+                    overlay.classList.add('hidden');
+                }
+                enrollCountdownActive = false;
+
+                // Take snap
+                await snapEnrollPhoto();
+                if (!enrollCapturedImage) {
+                    return; // snap was unsuccessful
+                }
+            }
+
+            // Perform enrollment with captured image
+            btn.disabled = true;
+            btn.classList.add('opacity-70');
+            const originalHtml = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> ĐANG LƯU FACEID & TẠO TÀI KHOẢN...';
+
+            try {
+                const res = await fetch('/api/kiosk/quick-enroll', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        employee_code: code,
+                        full_name: name,
+                        department: dept,
+                        image_base64: enrollCapturedImage
+                    })
+                });
+
+                const data = await res.json();
+                if (!res.ok) {
+                    msgEl.className = 'text-xs text-center font-bold mt-2 text-rose-400';
+                    msgEl.innerText = data.detail || 'Lỗi đăng ký khuôn mặt!';
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-70');
+                    btn.innerHTML = originalHtml;
+                    return;
+                }
+
+                msgEl.className = 'text-xs text-center font-bold mt-2 text-emerald-400';
+                msgEl.innerText = data.message || 'Đăng ký thành công!';
+                speakVietnamese(`Đăng ký khuôn mặt cho ${name} thành công!`);
+
+                setTimeout(() => {
+                    closeQuickEnrollModal();
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-70');
+                    btn.innerHTML = originalHtml;
+                    currentUser = data.user;
+                    onUserAuthenticated(currentUser);
+                    fetchKioskStatus();
+                }, 1200);
+
+            } catch (err) {
+                console.error("Submit enroll error:", err);
+                msgEl.className = 'text-xs text-center font-bold mt-2 text-rose-400';
+                msgEl.innerText = 'Lỗi kết nối máy chủ!';
+                btn.disabled = false;
+                btn.classList.remove('opacity-70');
+                btn.innerHTML = originalHtml;
+            }
+        }
+
+
+        // -------------------------------------------------------------
+        // MODAL 3: PERSONAL HISTORY DRAWER
+        // -------------------------------------------------------------
+        async function showHistoryDrawer() {
+            if (!currentUser) return;
+            resetSessionCountdown();
+            const modal = document.getElementById('modal-history');
+            const list = document.getElementById('history-content-list');
+            modal.classList.remove('hidden');
+            list.innerHTML = '<div class="text-center py-6 text-slate-400 text-xs">Đang tải lịch sử giao dịch...</div>';
+
+            try {
+                const res = await fetch(`/api/kiosk/my-history?user_id=${currentUser.id}`);
+                if (!res.ok) return;
+                const data = await res.json();
+                const history = data.history || [];
+
+                if (history.length === 0) {
+                    list.innerHTML = '<div class="text-center py-8 text-slate-500 text-xs">Bạn chưa có lịch sử mượn trả nào.</div>';
+                    return;
+                }
+
+                list.innerHTML = '';
+                history.forEach(h => {
+                    const item = document.createElement('div');
+                    item.className = "bg-slate-900 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between text-xs";
+                    const isReturned = h.status === 'RETURNED';
+                    const badgeClass = isReturned ? 'bg-emerald-950 text-emerald-400 border-emerald-800' : 'bg-amber-950 text-amber-400 border-amber-800';
+                    const badgeText = isReturned ? 'ĐÃ TRẢ' : 'ĐANG MƯỢN';
+
+                    item.innerHTML = `
+                        <div>
+                            <div class="font-bold text-white">${h.asset_name || 'Thiết bị'}</div>
+                            <div class="text-[11px] text-slate-400 font-mono">Mượn: ${h.borrow_time || ''}</div>
+                        </div>
+                        <div class="text-right">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${badgeClass}">${badgeText}</span>
+                            <div class="text-[10px] text-slate-400 mt-1">Ngăn: ${h.borrow_slot_number || '1'}</div>
+                        </div>
+                    `;
+                    list.appendChild(item);
+                });
+
+            } catch (e) {
+                list.innerHTML = '<div class="text-center py-4 text-rose-400 text-xs">Không thể tải lịch sử!</div>';
+            }
+        }
+
+        function closeHistoryDrawer() {
+            document.getElementById('modal-history').classList.add('hidden');
+        }
+
+
+        // -------------------------------------------------------------
+        // INITIALIZATION
+        // -------------------------------------------------------------
+        window.addEventListener('DOMContentLoaded', () => {
+            fetchKioskStatus();
+            pollingTimer = setInterval(fetchKioskStatus, 1200);
+
+            document.body.addEventListener('click', () => {
+                getAudioContext();
+            }, { once: true });
+        });
+    </script>
+</body>
+</html>

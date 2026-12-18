@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Runtime data & personal biometric files (root data folder only)
+/data/
+
+# Third-party cloned repository (nested .git, >100MB)
+insightface/
+
+# Local tooling / generated artifacts
+graphify-out/
+.github/modernize/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.bkp
